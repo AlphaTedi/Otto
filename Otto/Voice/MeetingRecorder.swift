@@ -154,6 +154,7 @@ final class MeetingRecorder: ObservableObject {
                 startedAt = origin
                 noteID = id
             }
+            NotchPresence.shared.recompute()
         }
     }
 
@@ -170,6 +171,7 @@ final class MeetingRecorder: ObservableObject {
             noteID = nil
             startedAt = nil
         }
+        NotchPresence.shared.recompute()
         // The last words of each stream arrive a beat after the audio ends.
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)

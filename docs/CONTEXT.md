@@ -1415,4 +1415,8 @@ notes and an editor with no top bar.
   reopen the app (SIGTERM at 21:07:50, relaunch at 21:07:57, no crash
   report). The tap is now created off the main thread, and the detector's
   Core Audio queries too. Expect the quit-and-reopen once, on the first grant.
+- Same day: while a meeting records, the closed notch shows a breathing red
+  dot and the running time in the countdown's slots (NotchPresenceState
+  .recording), over any countdown and whatever the presence setting says —
+  Otto listening must never be invisible.
 

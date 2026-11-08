@@ -118,7 +118,11 @@ struct NotchShapeView: View {
     // grows for a countdown and not one point otherwise.
 
     private var presenceState: NotchPresenceState? {
-        guard showNotchPresence, state == .idle || state == .hovering else { return nil }
+        guard state == .idle || state == .hovering else { return nil }
+        // Recording shows whatever the presence setting says: Otto listening
+        // must never be invisible.
+        if case .recording = presence.state { return presence.state }
+        guard showNotchPresence else { return nil }
         // `.resting` draws NOTHING and adds NOTHING. A closed notch with
         // nothing coming up is just the notch — the resting glyph made it
         // permanently wider than the hardware for no information at all

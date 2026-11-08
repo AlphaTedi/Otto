@@ -93,6 +93,10 @@ enum NotchPresenceState: Equatable {
     case resting
     /// Something with a start time close enough to be worth surfacing.
     case countdown(Countdown)
+    /// A meeting is being recorded (MeetingRecorder): a red dot and the
+    /// running time, over anything else — you must always see that Otto is
+    /// listening.
+    case recording(since: Date)
 
     struct Countdown: Equatable {
         /// nil for a plain to-do — nothing hosts it.
@@ -175,6 +179,11 @@ final class NotchPresence: ObservableObject {
             return
         }
         #endif
+        if let since = MeetingRecorder.shared.startedAt {
+            let next = NotchPresenceState.recording(since: since)
+            if next != state { withAnimation(NotchAnimation.contentHug) { state = next } }
+            return
+        }
         let calendar = CalendarStore.shared
         var best: NotchPresenceState.Countdown?
 
@@ -217,6 +226,8 @@ extension NotchPresenceState {
     var debugDescription: String {
         switch self {
         case .resting: return "resting"
+        case .recording(let since):
+            return "recording(since=\(since))"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
                  + "label='\(c.label)' minutes=\(c.minutes))"
@@ -271,6 +282,8 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
+        case .recording:
+            RecordingDot()
         case .countdown(let countdown):
             if let platform = countdown.platform, let brand = platform.brandName {
                 // The platform's own mark, the one the meeting card wears
@@ -297,6 +310,13 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
+        case .recording(let since):
+            // The running time, in the countdown's place and type.
+            Text(since, style: .timer)
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(DSColor.onNotchSurface)
+                .fixedSize()
+                .transition(.opacity)
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
             // the descender, which left the dot sitting low beside "now".
@@ -318,5 +338,25 @@ struct NotchPresenceView: View {
             }
             .transition(.opacity)
         }
+    }
+}
+
+/// The closed notch's "recording" mark: a red dot that breathes, slowly
+/// enough to read as alive rather than as an alarm. Still under Reduce Motion.
+private struct RecordingDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        Circle()
+            .fill(Color(hex: "#FF453A"))
+            .frame(width: 8, height: 8)
+            .shadow(color: Color(hex: "#FF453A").opacity(0.6), radius: 4)
+            .opacity(dim ? 0.45 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { dim = true }
+            }
+            .accessibilityLabel(L10n.t("meeting.recording"))
     }
 }

@@ -299,6 +299,11 @@ enum DebugDriver {
                             .frame(width: 286, height: 32)
                             .background(Color.black)
                     }
+                    // A meeting being recorded, 12 min 34 s in.
+                    NotchPresenceView(state: .recording(since: Date().addingTimeInterval(-754)),
+                                      notchWidth: 180, wingWidth: 53)
+                        .frame(width: 286, height: 32)
+                        .background(Color.black)
                     HStack(spacing: 12) {
                         ForEach(["Google Meet", "Zoom", "Microsoft Teams"], id: \.self) { name in
                             MeetingPlatformIcon(platform: name).frame(width: 22, height: 22)
