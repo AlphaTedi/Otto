@@ -142,11 +142,8 @@ final class VoiceTranscriber: ObservableObject {
         // NOTE: this closure runs on a real-time audio thread — everything it
         // touches must be nonisolated and allocation-light. Main-actor work
         // is hopped explicitly via Task.
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            request.append(buffer)
-            let peak = Self.normalizedLevel(of: buffer)
-            Task { @MainActor [weak self] in self?.updateLevel(peak) }
-        }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format,
+                         block: Self.tapBlock(request: request, owner: self))
 
         engine.prepare()
         do {
@@ -156,10 +153,34 @@ final class VoiceTranscriber: ObservableObject {
             throw StartFailure.audioEngineFailed(error.localizedDescription)
         }
 
-        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+        task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(owner: self))
+    }
+
+    // Both callbacks are BUILT in nonisolated functions, and that is the fix
+    // for the crash on the first audio buffer (Otto Lab, 2026-11-08): a
+    // closure written inside a @MainActor method is itself main-actor
+    // isolated, Swift 6 checks that on every call, and the tap runs on
+    // CoreAudio's own queue — dispatch_assert_queue, SIGTRAP. Out here the
+    // closures carry no isolation and hop to the main actor explicitly.
+    nonisolated private static func tapBlock(request: SFSpeechAudioBufferRecognitionRequest,
+                                             owner: VoiceTranscriber) -> AVAudioNodeTapBlock {
+        weak let owner = owner
+        nonisolated(unsafe) let request = request    // appended to from the tap only
+        let block: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
+            request.append(buffer)
+            let peak = normalizedLevel(of: buffer)
+            Task { @MainActor in owner?.updateLevel(peak) }
+        }
+        return block
+    }
+
+    nonisolated private static func resultHandler(owner: VoiceTranscriber)
+        -> @Sendable (SFSpeechRecognitionResult?, Error?) -> Void {
+        weak let owner = owner
+        return { result, _ in
             guard let result else { return }
             let text = result.bestTranscription.formattedString
-            Task { @MainActor [weak self] in self?.transcript = text }
+            Task { @MainActor in owner?.transcript = text }
         }
     }
 
