@@ -1383,4 +1383,9 @@ notes and an editor with no top bar.
   AI on the words become proposals; without, they land in the row as text.
   The audio-input entitlement and both usage strings are back, and
   release.sh requires the entitlement again.
+- Same day: dictation came out wrong because Marcello's Mac lists en-US
+  first and he speaks Italian — "the first preferred language" picked
+  English. The spoken language is now a choice (Settings › AI › Voice, and ⇥
+  while listening, shown in the card), and ⏎ waits up to 2 s for the
+  recognizer's FINAL result instead of taking the last partial one.
 

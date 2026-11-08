@@ -13,6 +13,8 @@ final class VoiceDictation: ObservableObject {
     static let shared = VoiceDictation()
 
     @Published private(set) var isListening = false
+    /// Between ⏎ and the recognizer's final words.
+    @Published private(set) var isFinishing = false
     @Published private(set) var error: String?
     let transcriber = VoiceTranscriber()
     private var started = Date()
@@ -20,7 +22,7 @@ final class VoiceDictation: ObservableObject {
     /// The mic only shows while the experiment is on.
     static var isAvailable: Bool { AIExperiment.isOn }
 
-    var isActive: Bool { isListening || error != nil }
+    var isActive: Bool { isListening || isFinishing || error != nil }
 
     func toggle() {
         if isListening { finish() } else { start() }
@@ -46,12 +48,39 @@ final class VoiceDictation: ObservableObject {
         }
     }
 
-    /// ⏎: stop and hand the words on.
+    /// ⏎: stop, wait for the final words, and hand them on.
     func finish() {
-        guard isListening else { return }
-        // The last partial result can trail the stop by a beat.
-        let text = transcriber.stop().trimmingCharacters(in: .whitespacesAndNewlines)
-        withAnimation(NotchAnimation.contentHug) { isListening = false }
+        guard isListening, !isFinishing else { return }
+        isFinishing = true
+        Task {
+            let text = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
+            withAnimation(NotchAnimation.contentHug) {
+                isListening = false
+                isFinishing = false
+            }
+            hand(text)
+        }
+    }
+
+    /// ⇥ while listening: the next language, starting over in it.
+    func switchLanguage() {
+        let choices = VoiceTranscriber.languageChoices()
+        guard choices.count > 1 else { return }
+        let current = transcriber.locale.identifier.replacingOccurrences(of: "_", with: "-")
+        let index = choices.firstIndex { $0.identifier == current } ?? -1
+        UserDefaults.standard.set(choices[(index + 1) % choices.count].identifier, forKey: VoiceTranscriber.languageKey)
+        transcriber.stop()
+        Task {
+            do { try await transcriber.start() } catch {
+                withAnimation(NotchAnimation.contentHug) {
+                    isListening = false
+                    self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func hand(_ text: String) {
         guard !text.isEmpty else { return }
         let store = TodoStore.shared
         let draft = store.draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -68,6 +97,7 @@ final class VoiceDictation: ObservableObject {
         if isListening { transcriber.stop() }
         withAnimation(NotchAnimation.contentHug) {
             isListening = false
+            isFinishing = false
             error = nil
         }
         TodoStore.shared.draftWantsFocus = true
@@ -76,7 +106,8 @@ final class VoiceDictation: ObservableObject {
     func handleKey(keyCode: UInt16) -> Bool {
         switch keyCode {
         case 53: cancel()
-        case 36, 76: if isListening { finish() } else { cancel() }
+        case 36, 76: if isListening { finish() } else if !isFinishing { cancel() }
+        case 48: if isListening, !isFinishing { switchLanguage() }
         default: return isListening        // the words are spoken, not typed
         }
         return true
@@ -116,6 +147,11 @@ struct VoiceListeningCard: View {
                     if dictation.isListening {
                         LevelBars(level: transcriber.level)
                         Text(L10n.t("voice.listening"))
+                        Text(languageName(transcriber.locale))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            .help(L10n.t("voice.switchLanguage"))
                     } else if let error = dictation.error {
                         Text(error)
                     }
@@ -139,6 +175,12 @@ struct VoiceListeningCard: View {
             .transition(.opacity.combined(with: .offset(y: -4)))
         }
     }
+}
+
+/// "Italiano", "English" — each language in its own words.
+func languageName(_ locale: Locale) -> String {
+    let code = locale.language.languageCode?.identifier ?? locale.identifier
+    return (locale.localizedString(forLanguageCode: code) ?? code).capitalized(with: locale)
 }
 
 private struct LevelBars: View {

@@ -47,16 +47,47 @@ final class VoiceTranscriber: ObservableObject {
     @Published private(set) var transcript = ""
     /// Normalized 0…1 input level driving the waveform bars.
     @Published private(set) var level: CGFloat = 0
+    /// The language this session listens in.
+    @Published private(set) var locale = Locale(identifier: "en-US")
+    /// Waiting for the recognizer's final result after the audio ended.
+    private var finalWaiter: CheckedContinuation<Void, Never>?
 
     private let engine = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
 
+    /// UserDefaults: the spoken language's identifier ("it-IT"), or absent
+    /// for automatic.
+    nonisolated static let languageKey = "voiceLanguage"
+
+    /// What the language switch offers: the person's preferred languages and
+    /// Italian and English, each only if this Mac transcribes it on device.
+    nonisolated static func languageChoices() -> [Locale] {
+        let supported = SFSpeechRecognizer.supportedLocales()
+        var identifiers: [String] = []
+        for language in Locale.preferredLanguages + ["it-IT", "en-US"] {
+            let code = Locale(identifier: language).language.languageCode?.identifier ?? language
+            let region = Locale(identifier: language).region?.identifier
+            let match = supported.first { $0.language.languageCode?.identifier == code && $0.region?.identifier == region }
+                ?? supported.first { $0.language.languageCode?.identifier == code && ($0.region?.identifier == "US" || $0.region?.identifier == code.uppercased()) }
+                ?? supported.first { $0.language.languageCode?.identifier == code }
+            guard let match, SFSpeechRecognizer(locale: match)?.supportsOnDeviceRecognition == true else { continue }
+            let id = match.identifier.replacingOccurrences(of: "_", with: "-")
+            if !identifiers.contains(id) { identifiers.append(id) }
+        }
+        return identifiers.map { Locale(identifier: $0) }
+    }
+
     /// The language the person speaks: the first of their preferred
     /// languages this Mac can recognise ON DEVICE, else en-US. Not the app's
     /// language — Otto may be in English while its user dictates in Italian.
     nonisolated static func preferredLocale() -> Locale {
+        // The person's choice (Settings › AI, or ⇥ while listening) wins.
+        if let chosen = UserDefaults.standard.string(forKey: languageKey),
+           SFSpeechRecognizer(locale: Locale(identifier: chosen))?.supportsOnDeviceRecognition == true {
+            return Locale(identifier: chosen)
+        }
         let supported = SFSpeechRecognizer.supportedLocales()
         for language in Locale.preferredLanguages {
             let code = Locale(identifier: language).language.languageCode?.identifier ?? language
@@ -111,7 +142,8 @@ final class VoiceTranscriber: ObservableObject {
             throw StartFailure.notAuthorized
         }
 
-        guard let recognizer = SFSpeechRecognizer(locale: Self.preferredLocale()),
+        locale = Self.preferredLocale()
+        guard let recognizer = SFSpeechRecognizer(locale: locale),
               recognizer.isAvailable else {
             throw StartFailure.recognizerUnavailable
         }
@@ -177,15 +209,42 @@ final class VoiceTranscriber: ObservableObject {
     nonisolated private static func resultHandler(owner: VoiceTranscriber)
         -> @Sendable (SFSpeechRecognitionResult?, Error?) -> Void {
         weak let owner = owner
-        return { result, _ in
-            guard let result else { return }
+        return { result, error in
+            guard let result else {
+                if error != nil { Task { @MainActor in owner?.endOfResults() } }
+                return
+            }
             let text = result.bestTranscription.formattedString
-            Task { @MainActor in owner?.transcript = text }
+            let isFinal = result.isFinal
+            Task { @MainActor in
+                owner?.transcript = text
+                if isFinal { owner?.endOfResults() }
+            }
         }
     }
 
     /// Ends capture and returns the final transcript.
     @discardableResult
+    /// ⏎: ends the audio and waits (up to 2 s) for the recognizer's FINAL
+    /// result. Taking the partial one at once lost the last words.
+    func finish() async -> String {
+        guard request != nil else { return transcript }
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        level = 0
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            finalWaiter = continuation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.endOfResults() }
+        }
+        return stop()
+    }
+
+    fileprivate func endOfResults() {
+        finalWaiter?.resume()
+        finalWaiter = nil
+    }
+
     func stop() -> String {
         if engine.isRunning {
             engine.stop()
@@ -197,6 +256,7 @@ final class VoiceTranscriber: ObservableObject {
         request = nil
         recognizer = nil
         level = 0
+        endOfResults()
         return transcript
     }
 
