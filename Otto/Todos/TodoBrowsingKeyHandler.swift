@@ -74,6 +74,9 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
 
             // AI proposals are modal while up (AIProposals): ⏎ adds, Esc
             // drops, ↑↓ Space ←→ edit.
+            // "Want notes and to-dos?": ⏎ starts the notetaker, Esc says no.
+            if MeetingRecorder.shared.offer != nil,
+               MeetingRecorder.shared.handleOfferKey(keyCode: keyCode) { return true }
             if VoiceDictation.shared.isActive {
                 if cmd, shift, keyCode == 9 { VoiceDictation.shared.finish(); return true }
                 if VoiceDictation.shared.handleKey(keyCode: keyCode) { return true }

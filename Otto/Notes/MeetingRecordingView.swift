@@ -142,3 +142,48 @@ struct MeetingAIBlock: View {
         }
     }
 }
+
+/// The offer when a call starts: where the meeting card stands, in both
+/// layouts. ⏎ starts the notetaker, Esc says no.
+struct NotetakerOfferCard: View {
+    let call: CallDetector.Call
+    @ObservedObject private var recorder = MeetingRecorder.shared
+
+    var body: some View {
+        HStack(spacing: 12) {
+            OttoIcon("video.fill", pointSize: 14)
+                .foregroundStyle(Color(hex: "#F5C451"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("meeting.offerTitle"))
+                    .font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 5) {
+                    Circle().fill(Color.green).frame(width: 6, height: 6)
+                    Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Button(L10n.t("meeting.notNow")) { recorder.declineOffer() }
+                .buttonStyle(.plain)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .help("esc")
+            Button { recorder.acceptOffer() } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.red).frame(width: 7, height: 7)
+                    Text(L10n.t("meeting.startNotetaker"))
+                    Text("\u{23CE}").foregroundStyle(.secondary)
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Color.black)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(Color.white))
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+    }
+}

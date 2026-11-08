@@ -1609,6 +1609,11 @@ enum DebugDriver {
                     let started = AIProposals.shared.start(text: text)
                     appendState("ai-propose: started=\(started) engine=\(AIConnection.shared.activeEngine?.rawValue ?? "-")")
                 }
+            } else if command == "call-offer" {
+                MeetingRecorder.shared.offer(CallDetector.Call(bundleID: "company.thebrowser.browser", appName: "Arc"))
+                appendState("call-offer: offer=\(MeetingRecorder.shared.offer?.appName ?? "-")")
+            } else if command == "call-active" {
+                appendState("call-active: \(CallDetector.activeCall().map { "\($0.appName) (\($0.bundleID))" } ?? "none")")
             } else if command == "ai-propose-confirm" {
                 AIProposals.shared.confirm()
                 appendState("ai-propose-confirm: phase=\(AIProposals.shared.phase)")

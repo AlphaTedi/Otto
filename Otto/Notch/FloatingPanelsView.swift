@@ -327,6 +327,7 @@ struct AutoSnoozeButton: View {
 /// the stack opens the full list.
 struct PanelMeetingBlock: View {
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var recorder = MeetingRecorder.shared
 
     var body: some View {
         // ONE snapshot per evaluation, and this is a crash fix, not tidying.
@@ -342,8 +343,16 @@ struct PanelMeetingBlock: View {
         // Invisible on a Mac with no meetings, which is every test run here:
         // an empty list always takes the isEmpty branch and never reaches the
         // subscript at all.
-        let list = calendar.upcomingToday
-        content(for: list)
+        if let call = recorder.offer {
+            // A call Otto noticed comes before the calendar's card.
+            NotetakerOfferCard(call: call)
+                .padding(PanelMetrics.blockPadding)
+                .panelBlock(radius: PanelMetrics.meetingRadius)
+                .transition(.opacity)
+        } else {
+            let list = calendar.upcomingToday
+            content(for: list)
+        }
     }
 
     @ViewBuilder
@@ -499,6 +508,7 @@ private struct PanelJoinButton: View {
 // MARK: - The whole detached column
 
 struct FloatingPanelsView: View {
+    @ObservedObject private var meetingRecorder = MeetingRecorder.shared
     @ObservedObject private var controller = NotchController.shared
     @ObservedObject private var store = TodoStore.shared
     @ObservedObject private var calendar = CalendarStore.shared
@@ -510,7 +520,8 @@ struct FloatingPanelsView: View {
     /// not stay up above it as a second live panel — the page is the one
     /// surface (top-navigation spec, "Meeting e notes").
     private var showsMeetingCard: Bool {
-        store.panelPath.count == 1 && !calendar.upcomingToday.isEmpty
+        MeetingRecorder.shared.offer != nil
+            || (store.panelPath.count == 1 && !calendar.upcomingToday.isEmpty)
     }
 
     /// The to-do panel is centred in the screen's usable area rather than

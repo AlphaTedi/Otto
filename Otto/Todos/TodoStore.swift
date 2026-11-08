@@ -549,6 +549,7 @@ final class TodoStore: ObservableObject {
             || AIProposals.shared.isActive
             || VoiceDictation.shared.isActive
             || MeetingRecorder.shared.isRecording
+            || MeetingRecorder.shared.offer != nil
     }
 
     /// QF: Quick Find state — query, cross-category matches, ↑↓ selection.

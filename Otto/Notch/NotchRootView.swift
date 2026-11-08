@@ -189,6 +189,7 @@ private struct ContainerMeetingCard: View {
     @ObservedObject var controller: NotchController
     @ObservedObject private var calendar = CalendarStore.shared
     @ObservedObject private var store = TodoStore.shared
+    @ObservedObject private var recorder = MeetingRecorder.shared
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Drives the entrance: the card drops out of the notch just behind it,
@@ -208,8 +209,15 @@ private struct ContainerMeetingCard: View {
         let shape = RoundedRectangle(cornerRadius: controller.containerBottomRadius, style: .continuous)
         VStack(spacing: 0) {
             Color.clear.frame(height: controller.containerSilhouetteHeight + 12)
-            if let meeting {
-                PanelMeetingCard(meeting: meeting, isNext: true)
+            if recorder.offer != nil || meeting != nil {
+                Group {
+                    // A call Otto noticed comes before the calendar's card.
+                    if let call = recorder.offer {
+                        NotetakerOfferCard(call: call)
+                    } else if let meeting {
+                        PanelMeetingCard(meeting: meeting, isNext: true)
+                    }
+                }
                     .padding(PanelMetrics.blockPadding)
                     .frame(width: controller.containerBodyWidth, alignment: .leading)
                     .background(shape.fill(Color.black))
@@ -231,7 +239,8 @@ private struct ContainerMeetingCard: View {
         .frame(maxWidth: .infinity)
         .animation(NotchAnimation.contentHug, value: appState.notchExtraHeight)
         .animation(NotchAnimation.contentHug, value: meeting?.id)
-        .onChange(of: meeting == nil) { gone in if gone { controller.setContainerCardFrame(nil) } }
+        .animation(NotchAnimation.contentHug, value: recorder.offer)
+        .onChange(of: meeting == nil && recorder.offer == nil) { gone in if gone { controller.setContainerCardFrame(nil) } }
         .onAppear {
             // A beat after the notch starts growing, so the card reads as
             // coming out of it rather than arriving alongside.

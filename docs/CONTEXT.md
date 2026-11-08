@@ -1399,4 +1399,13 @@ notes and an editor with no top bar.
   the phrase they came from. Both fields are in the Markdown mirror. The AI
   must be told to write to-dos in the meeting's language: left alone it
   summarised in Italian and titled the to-dos in English.
+- Same day: the notetaker offers itself (Marcello, after Wispr Flow's "Want
+  notes and to-dos?"). CallDetector polls Core Audio every 2 s for processes
+  with mic input (macOS 14.2+); a meeting app or browser holding it 4 s opens
+  the notch with "Start notetaker / Not now" where the meeting card stands
+  (⏎ / Esc). Start uses the calendar's meeting if one is on now, else a
+  meeting note of its own ("Call · Arc · 20:56"), and records. An ALLOWLIST,
+  compared without case: dictation apps (Wispr Flow) use the mic in bursts,
+  and Arc reports itself as "company.thebrowser.Browser" with helpers in
+  lower case. One offer per call; another only after 20 s of mic silence.
 

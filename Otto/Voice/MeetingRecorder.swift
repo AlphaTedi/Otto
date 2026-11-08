@@ -27,6 +27,70 @@ final class MeetingRecorder: ObservableObject {
 
     var isRecording: Bool { noteID != nil }
 
+    /// A call noticed without being asked (CallDetector): the notch offers
+    /// to take notes. ⏎ starts, Esc says no.
+    @Published private(set) var offer: CallDetector.Call?
+
+    func offer(_ call: CallDetector.Call) {
+        guard !isRecording, offer == nil else { return }
+        withAnimation(NotchAnimation.contentHug) { offer = call }
+        NotchController.shared.presentMeetingAlert()
+    }
+
+    func withdrawOffer() {
+        guard offer != nil else { return }
+        withAnimation(NotchAnimation.contentHug) { offer = nil }
+    }
+
+    func declineOffer() {
+        withdrawOffer()
+        NotchController.shared.dismissMeetingAlert()
+    }
+
+    /// "Start notetaker": the calendar's meeting when one is on now, else a
+    /// meeting note of its own for this call; then record into it.
+    func acceptOffer() {
+        guard let call = offer else { return }
+        withAnimation(NotchAnimation.contentHug) { offer = nil }
+        recordCall(app: call.appName)
+    }
+
+    /// Records the call happening now into a meeting note, with or without
+    /// a calendar event.
+    func recordCall(app: String?) {
+        let calendar = CalendarStore.shared
+        let now = Date()
+        let scheduled = calendar.activeAlert
+            ?? calendar.meetings.first { !$0.isAllDay && $0.start.addingTimeInterval(-10 * 60) <= now && now <= $0.end }
+        let meeting = scheduled ?? Self.adHocMeeting(app: app, now: now)
+        if calendar.activeAlert != nil { calendar.openNotes(for: meeting) } else {
+            NotesStore.shared.openMeetingContext(meeting)
+            NotchController.shared.focusPanel()
+        }
+        NotchController.shared.cancelCollapse()
+        guard let note = NotesStore.shared.ensureMeetingNote() else { return }
+        start(note: note.id)
+    }
+
+    /// A call with no calendar event behind it, named after the app and time.
+    private static func adHocMeeting(app: String?, now: Date) -> DetectedMeeting {
+        let time = DateFormatter.localizedString(from: now, dateStyle: .none, timeStyle: .short)
+        let title = [L10n.t("meeting.call"), app].compactMap { $0 }.joined(separator: " \u{00B7} ") + " \u{00B7} " + time
+        return DetectedMeeting(id: "call-\(UUID().uuidString)", title: title, start: now,
+                               end: now.addingTimeInterval(3600), attendees: [], organizer: nil,
+                               attendeeEmails: [], location: nil, videoURL: nil, platform: app,
+                               isAllDay: false, calendarLabel: app ?? "")
+    }
+
+    func handleOfferKey(keyCode: UInt16) -> Bool {
+        switch keyCode {
+        case 36, 76: acceptOffer()
+        case 53: declineOffer()
+        default: return false
+        }
+        return true
+    }
+
     private let engine = AVAudioEngine()
     private var mine: TranscriptStream?
     private var theirs: TranscriptStream?
