@@ -34,12 +34,14 @@ final class MeetingRecorder: ObservableObject {
     func offer(_ call: CallDetector.Call) {
         guard !isRecording, offer == nil else { return }
         withAnimation(NotchAnimation.contentHug) { offer = call }
+        AppState.shared.objectWillChange.send()     // the notch's height follows the offer
         NotchController.shared.presentMeetingAlert()
     }
 
     func withdrawOffer() {
         guard offer != nil else { return }
         withAnimation(NotchAnimation.contentHug) { offer = nil }
+        AppState.shared.objectWillChange.send()
     }
 
     func declineOffer() {
@@ -52,6 +54,7 @@ final class MeetingRecorder: ObservableObject {
     func acceptOffer() {
         guard let call = offer else { return }
         withAnimation(NotchAnimation.contentHug) { offer = nil }
+        AppState.shared.objectWillChange.send()
         recordCall(app: call.appName)
     }
 
@@ -135,15 +138,16 @@ final class MeetingRecorder: ObservableObject {
             hearsOthers = false
             if #available(macOS 14.2, *), let theirs = TranscriptStream(locale: locale, origin: origin) {
                 theirs.onChange = Self.changeHandler()
-                let systemTap = SystemAudioTap()
-                do {
-                    try systemTap.start(onBuffer: Self.bufferSink(theirs))
+                // Off the main thread: the first time, creating the tap is
+                // where macOS asks for "System Audio Recording", and the
+                // call blocks until it is answered — on the main thread the
+                // notch froze under the dialog (2026-11-08).
+                let systemTap = await Self.openTap(feeding: theirs)
+                if let systemTap {
                     theirs.start()
                     self.theirs = theirs
                     self.tap = systemTap
                     hearsOthers = true
-                } catch {
-                    systemTap.stop()
                 }
             }
             withAnimation(NotchAnimation.contentHug) {
@@ -220,6 +224,22 @@ final class MeetingRecorder: ObservableObject {
     nonisolated private static func tapBlock(_ stream: TranscriptStream) -> AVAudioNodeTapBlock {
         let block: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in stream.append(buffer) }
         return block
+    }
+
+    @available(macOS 14.2, *)
+    nonisolated private static func openTap(feeding stream: TranscriptStream) async -> SystemAudioTap? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let tap = SystemAudioTap()
+                do {
+                    try tap.start(onBuffer: bufferSink(stream))
+                    continuation.resume(returning: tap)
+                } catch {
+                    tap.stop()
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 
     nonisolated private static func bufferSink(_ stream: TranscriptStream) -> @Sendable (AVAudioPCMBuffer) -> Void {

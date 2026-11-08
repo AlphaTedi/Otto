@@ -22,6 +22,7 @@ struct NotchRootView: View {
     @EnvironmentObject var appState: AppState
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @AppStorage(DockExperiment.key) private var containerDock = false
+    @ObservedObject private var recorder = MeetingRecorder.shared
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -46,7 +47,7 @@ struct NotchRootView: View {
                     .transition(.opacity.animation(NotchAnimation.contentOut))
                 // The B3 dock's glass bar, OUTSIDE the silhouette's mask so
                 // the glass can see what is behind it (DockBarLayer).
-                if DockExperiment.isOn(layout: notchLayout, flag: containerDock) {
+                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), recorder.offer == nil {
                     // Leaves at once on collapse: it is outside the clip
                     // (glass must see the desktop), so it may not linger
                     // over a closing notch. It enters on its own, late.
@@ -85,7 +86,19 @@ struct NotchRootView: View {
 
     @ViewBuilder
     private var expandedContent: some View {
-        if notchLayout == .container {
+        if notchLayout == .container, let call = recorder.offer {
+            // A call's notetaker offer: the notch holds that card and nothing
+            // else — no list, no bar (Marcello, 2026-11-08).
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+                NotetakerOfferCard(call: call)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.vertical, 14)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+        } else if notchLayout == .container {
             TodoTabView()
                 // TOP-aligned, explicitly. The default alignment of a max
                 // frame is centre, and the silhouette proposes an ANIMATING
@@ -209,12 +222,11 @@ private struct ContainerMeetingCard: View {
         let shape = RoundedRectangle(cornerRadius: controller.containerBottomRadius, style: .continuous)
         VStack(spacing: 0) {
             Color.clear.frame(height: controller.containerSilhouetteHeight + 12)
-            if recorder.offer != nil || meeting != nil {
+            if recorder.offer == nil, meeting != nil {
                 Group {
-                    // A call Otto noticed comes before the calendar's card.
-                    if let call = recorder.offer {
-                        NotetakerOfferCard(call: call)
-                    } else if let meeting {
+                    // The notetaker offer is drawn inside the notch itself
+                    // (NotchRootView.expandedContent): nothing hangs below it.
+                    if recorder.offer == nil, let meeting {
                         PanelMeetingCard(meeting: meeting, isNext: true)
                     }
                 }

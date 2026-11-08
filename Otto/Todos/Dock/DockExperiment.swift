@@ -84,6 +84,8 @@ enum NotchContainerMetrics {
     /// Marcello, 2026-10-14). One constant, so it can be tuned. 560 → 470 in
     /// the final flow.
     static let panelHeight: CGFloat = 470
+    /// The notch holding only the notetaker offer (MeetingRecorder.offer).
+    static let offerHeight: CGFloat = notchZone + 82
     /// The top band left pure black, from the screen's edge.
     /// 44 in the final flow; 50 for more air under the notch (2026-10-17).
     static let notchZone: CGFloat = 50

@@ -106,8 +106,11 @@ class AppState: ObservableObject {
         let content = usesColumn ? panelColumnHeight : todoContentHeight + 8
         // The B3 dock does not hug: one height in every space, Notes and
         // empty lists included, and the list scrolls inside it.
-        let desiredTotal = DockExperiment.isOn ? NotchContainerMetrics.panelHeight
-                                               : notchBarHeight + content
+        // …except for a call's notetaker offer: the notch grows just enough
+        // to hold that one card (Marcello, 2026-11-08).
+        let desiredTotal = DockExperiment.isOn
+            ? (MeetingRecorder.shared.offer != nil ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
+            : notchBarHeight + content
         let cappedTotal = min(desiredTotal, Self.expandedBaseHeight + Self.maxExtraHeight)
         return cappedTotal - Self.expandedBaseHeight
     }

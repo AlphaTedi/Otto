@@ -1408,4 +1408,11 @@ notes and an editor with no top bar.
   compared without case: dictation apps (Wispr Flow) use the mic in bursts,
   and Arc reports itself as "company.thebrowser.Browser" with helpers in
   lower case. One offer per call; another only after 20 s of mic silence.
+- Same day: the offer opens the notch to just its card (offerHeight), no list
+  and no bar. "Crash" on Start notetaker was not a crash: creating the
+  process tap is where macOS asks for System Audio Recording, and it blocked
+  the main thread under the dialog; granting it then made macOS quit and
+  reopen the app (SIGTERM at 21:07:50, relaunch at 21:07:57, no crash
+  report). The tap is now created off the main thread, and the detector's
+  Core Audio queries too. Expect the quit-and-reopen once, on the first grant.
 

@@ -15,7 +15,7 @@ import CoreAudio
 final class CallDetector {
     static let shared = CallDetector()
 
-    struct Call: Equatable {
+    struct Call: Equatable, Sendable {
         let bundleID: String
         let appName: String
     }
@@ -32,7 +32,7 @@ final class CallDetector {
     /// Apps whose microphone use means a call: bundle-id prefix (compared
     /// without case — Arc's own id is "company.thebrowser.Browser", its
     /// helpers ".browser.helper") and the name the offer shows.
-    private static let callApps: [(prefix: String, name: String)] = [
+    nonisolated private static let callApps: [(prefix: String, name: String)] = [
         ("us.zoom.xos", "Zoom"), ("com.microsoft.teams", "Teams"), ("com.cisco.webex", "Webex"),
         ("com.webex", "Webex"), ("com.apple.FaceTime", "FaceTime"), ("com.tinyspeck.slackmacgap", "Slack"),
         ("com.hnc.Discord", "Discord"), ("com.skype", "Skype"), ("com.whereby", "Whereby"),
@@ -64,7 +64,15 @@ final class CallDetector {
             heldSince = nil
             return
         }
-        let call = Self.activeCall()
+        // Core Audio answers over IPC: never on the main thread.
+        DispatchQueue.global(qos: .utility).async {
+            let call = Self.activeCall()
+            Task { @MainActor in CallDetector.shared.observe(call) }
+        }
+    }
+
+    private func observe(_ call: Call?) {
+        guard AIExperiment.isOn, !MeetingRecorder.shared.isRecording else { return }
         let now = Date()
         if let call {
             silentSince = nil
@@ -78,12 +86,12 @@ final class CallDetector {
             if silentSince == nil { silentSince = now }
             if let since = silentSince, now.timeIntervalSince(since) >= quiet { offeredThisCall = false }
             // The call ended before anyone answered the offer.
-            MeetingRecorder.shared.withdrawOffer()
+            if MeetingRecorder.shared.offer != nil { MeetingRecorder.shared.declineOffer() }
         }
     }
 
     /// The first call app taking mic input right now, if any.
-    static func activeCall() -> Call? {
+    nonisolated static func activeCall() -> Call? {
         guard #available(macOS 14.2, *) else { return nil }
         for process in processObjects() where isRunningInput(process) {
             guard let bundle = bundleID(of: process)?.lowercased(),
@@ -94,7 +102,7 @@ final class CallDetector {
     }
 
     @available(macOS 14.2, *)
-    private static func processObjects() -> [AudioObjectID] {
+    nonisolated private static func processObjects() -> [AudioObjectID] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -108,7 +116,7 @@ final class CallDetector {
     }
 
     @available(macOS 14.2, *)
-    private static func isRunningInput(_ process: AudioObjectID) -> Bool {
+    nonisolated private static func isRunningInput(_ process: AudioObjectID) -> Bool {
         var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningInput,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -118,7 +126,7 @@ final class CallDetector {
     }
 
     @available(macOS 14.2, *)
-    private static func bundleID(of process: AudioObjectID) -> String? {
+    nonisolated private static func bundleID(of process: AudioObjectID) -> String? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
