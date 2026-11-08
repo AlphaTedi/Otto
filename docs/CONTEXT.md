@@ -1358,3 +1358,16 @@ notes and an editor with no top bar.
   layout at 0.72 (`StyleMetrics`), one row pitch from the input down, boxes in
   the section colour, one plain to-do and one with steps. The floating note
   bar's hover is a circle, concentric with its capsule.
+
+- **2026-11-08 — AI powers on the user's own plan (branch `ai-experiments`).**
+  Modelled on Current.app: Otto runs the user's own Claude Code or Codex CLI
+  headless (empty folder, no tools, JSON schema out) and never touches a
+  credential — sign-in is the tool's own login, in Terminal. Speech will be
+  transcribed on the Mac. Anthropic does not allow third-party apps to offer
+  Claude.ai login; running the user's unmodified CLI is the same grey zone
+  Current is in, chosen knowingly. OpenAI's "Sign in with ChatGPT" for
+  open-source apps is the clean fallback. Debug/Lab switch `AIExperiment`.
+  Measured: Codex extracts four to-dos with sections and dates in ~6 s
+  (~24k tokens of the plan, mostly its own system prompt). `claude auth status`
+  can say signed in while the session has expired: a run's auth failure
+  marks the engine signed out.

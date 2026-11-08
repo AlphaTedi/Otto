@@ -108,6 +108,7 @@ struct SettingsView: View {
         case .shortcuts:   ShortcutsSettingsView()
         case .calendar:    CalendarSettingsView()
         case .storage:     StorageSettingsView()
+        case .ai:          AISettingsView()
         case .permissions: PermissionsSettingsView()
         case .privacy:     PrivacySettingsView()
         case .meetingLab:  MeetingLabSettingsView()
@@ -172,7 +173,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     var sections: [SettingsSection] {
         switch self {
         case .otto:        return [.general, .appearance, .opening, .shortcuts]
-        case .connections: return [.calendar, .storage]
+        case .connections: return [.calendar, .storage] + (AIExperiment.isAvailable ? [.ai] : [])
         case .system:
             // The lab only exists where fake meetings are allowed.
             return [.permissions, .privacy] + (CalendarStore.labEnabled ? [.meetingLab] : []) + [.about]
@@ -182,7 +183,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general, appearance, opening, shortcuts
-    case calendar, storage
+    case calendar, storage, ai
     case permissions, privacy, meetingLab, about
     var id: String { rawValue }
 
@@ -194,6 +195,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts:   return "Shortcuts"
         case .calendar:    return "Calendar & Meetings"
         case .storage:     return "Storage"
+        case .ai:          return "AI"
         case .permissions: return "Permissions"
         case .privacy:     return "Privacy"
         case .meetingLab:  return "Meeting Lab"
@@ -210,6 +212,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts:   return ["keyboard", "hotkey", "keys"]
         case .calendar:    return ["meeting", "alert", "snooze", "account", "calendars", "disconnect", "refresh"]
         case .storage:     return ["markdown", "folder", "finder", "obsidian", "files", "vault"]
+        case .ai:          return ["claude", "codex", "chatgpt", "subscription", "voice", "transcript", "model"]
         case .permissions: return ["access", "calendar", "sync", "internet accounts", "privacy & security"]
         case .privacy:     return ["usage", "data", "analytics", "anonymous", "id"]
         case .meetingLab:  return ["test", "fake", "meeting", "alert", "debug", "simulate"]
@@ -232,6 +235,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts:   return "keyboard"
         case .calendar:    return "calendar"
         case .storage:     return "folder.fill"
+        case .ai:          return "sparkles"
         case .permissions: return "checkmark.shield.fill"
         case .privacy:     return "lock.fill"
         case .meetingLab:  return "video.fill"
@@ -250,6 +254,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts:   pair = ("#8A95A8", "#4B5568")
         case .calendar:    pair = ("#7FDCCD", "#21A596")
         case .storage:     pair = ("#FFD27A", "#F0A020")
+        case .ai:          pair = ("#C9A2FF", "#6E5BFF")
         case .permissions: pair = ("#FFAD85", "#F0642D")
         case .privacy:     pair = ("#8FB6FF", "#3D6CF0")
         case .meetingLab:  pair = ("#FF9CC2", "#E0457B")
@@ -1334,6 +1339,7 @@ struct SettingsPageDebugHost: View {
         case .shortcuts:   ShortcutsSettingsView()
         case .calendar:    CalendarSettingsView()
         case .storage:     StorageSettingsView()
+        case .ai:          AISettingsView()
         case .permissions: PermissionsSettingsView()
         case .privacy:     PrivacySettingsView()
         case .meetingLab:  MeetingLabSettingsView()

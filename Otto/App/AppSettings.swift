@@ -78,6 +78,9 @@ struct AppSettings: Codable {
     // more visible folder in Settings; see MarkdownVault.
     var vaultDirectory: URL = MarkdownVault.defaultDirectory
 
+    // AI powers — the user's own engine (Otto/AI). nil until one is chosen.
+    var aiEngine: AIEngine? = nil
+
     init() {}
 
     // Hand-rolled, decodeIfPresent for EVERY field — the same forward-compat
@@ -96,6 +99,7 @@ struct AppSettings: Codable {
         showInDock = (try? c.decodeIfPresent(Bool.self, forKey: .showInDock)) ?? defaults.showInDock
         appTheme = (try? c.decodeIfPresent(AppTheme.self, forKey: .appTheme)) ?? defaults.appTheme
         analyticsConsent = (try? c.decodeIfPresent(AnalyticsConsent.self, forKey: .analyticsConsent)) ?? nil
+        aiEngine = (try? c.decodeIfPresent(AIEngine.self, forKey: .aiEngine)) ?? nil
         // A vault inside the pre-Otto data folder moved with it (AppBuild).
         let savedVaultDirectory = ((try? c.decodeIfPresent(URL.self, forKey: .vaultDirectory)) ?? nil)
             .map(AppBuild.relocatedFromLegacySupport)

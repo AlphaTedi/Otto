@@ -119,6 +119,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         MainActor.assumeIsolated {
             Self.hideContextWindow()
+            // Back from signing in to an AI tool, or after a while away.
+            if AIExperiment.isOn { AIConnection.shared.refreshIfStale() }
             guard NSApp.activationPolicy() == .regular,
                   NotchController.shared.state != .expanded else { return }
             let windowUp = NSApp.windows.contains {

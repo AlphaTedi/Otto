@@ -1591,6 +1591,35 @@ enum DebugDriver {
                     }
                 }
                 appendState("entities '\(text)' -> [" + segments.joined(separator: ", ") + "]")
+            } else if command == "ai-status" {
+                Task { @MainActor in
+                    var lines: [String] = []
+                    for engine in AIEngine.allCases {
+                        let status = await EngineLocator.status(of: engine)
+                        lines.append("\(engine.rawValue): path=\(status.path ?? "-") version=\(status.version ?? "-") signedIn=\(status.signedIn) account=\(status.account ?? "-")")
+                    }
+                    appendState("ai-status: on=\(AIExperiment.isOn) chosen=\(AIConnection.shared.chosen?.rawValue ?? "-") | " + lines.joined(separator: " | "))
+                }
+            } else if command.hasPrefix("ai-extract ") {
+                // ai-extract [claude|codex] <text>
+                var text = String(command.dropFirst("ai-extract ".count))
+                var engine = AIConnection.shared.chosen ?? .codex
+                if let first = text.split(separator: " ").first, let named = AIEngine(rawValue: String(first)) {
+                    engine = named
+                    text = String(text.dropFirst(first.count + 1))
+                }
+                let sections = store.visibleCollections.map { AITasks.Section(id: $0.id, name: $0.name) }
+                let names = Dictionary(sections.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+                Task { @MainActor in
+                    let started = Date()
+                    do {
+                        let todos = try await AITasks.extractTodos(from: text, sections: sections, engine: engine)
+                        appendState(String(format: "ai-extract %@ %.1fs: ", engine.rawValue, Date().timeIntervalSince(started))
+                            + todos.map { "[\($0.title) | \($0.collectionID.flatMap { names[$0] } ?? "-") | \($0.dueDate.map(NLDateParser.token) ?? "-") | steps=\($0.steps)]" }.joined(separator: " "))
+                    } catch {
+                        appendState("ai-extract \(engine.rawValue) failed: \(error)")
+                    }
+                }
             } else if command.hasPrefix("parse ") {
                 let text = String(command.dropFirst(6))
                 let result = NLDateParser.parse(text)

@@ -39,6 +39,7 @@ put it in the folder it belongs to. Keep scratch files and generated output
 | `Telemetry/` | Opt-in usage counts (`Analytics`, `AnalyticsEvent`) and the feedback window — both talk to `server/` |
 | `DesignSystem/` | `DesignTokens` (DSColor, DSSpacing, DSRadius, DSFont — the only source of styling), `DesignComponents`, `OttoIcon` (Lucide icons), `LiquidGlass`, `SharedGlass`, `ProgressiveBlur`, `HapticManager`, `SoundManager` |
 | `Intents/` | App Intents (Shortcuts, Spotlight, Siri): thin wrappers over `TodoStore` |
+| `AI/` | AI powers (experiment): finds the user's own `claude` / `codex` CLI, runs it headless for one JSON answer (`AIRunner`), the jobs as plain calls (`AITasks`), and `AIConnection.isPowered` — the switch between the two experiences. Plan: `docs/AI_PLAN.md` |
 | `Debug/` | `DebugDriver` (DEBUG-only headless test side door) and `MeetingNotesVerification` |
 | `Resources/` | Assets (app icon, Lucide icons, meeting platform marks), the Host Grotesk font, sounds, licences |
 
