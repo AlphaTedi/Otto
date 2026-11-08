@@ -7,6 +7,8 @@ struct ProposedTodo: Equatable, Identifiable, Sendable {
     var collectionID: UUID?
     var dueDate: Date?
     var steps: [String]
+    /// For meeting actions: the phrase of the transcript it came from.
+    var quote: String? = nil
 
     static func == (a: Self, b: Self) -> Bool {
         a.title == b.title && a.collectionID == b.collectionID && a.dueDate == b.dueDate && a.steps == b.steps
@@ -83,4 +85,78 @@ enum AITasks {
                                 steps: (item.steps ?? []).filter { !$0.isEmpty })
         }
     }
+
+    /// A finished meeting: what was said → summary, decisions and action
+    /// items (each with the phrase it came from, for the link back).
+    nonisolated static func summarizeMeeting(transcript: String, notes: String, title: String,
+                                             now: Date = Date(), engine: AIEngine) async throws -> MeetingDigest {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        let weekday = DateFormatter()
+        weekday.locale = Locale(identifier: "en_US_POSIX")
+        weekday.dateFormat = "EEEE"
+        let calendar = (0..<14).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: now) }
+            .map { "\(weekday.string(from: $0)) \(day.string(from: $0))" }
+            .joined(separator: ", ")
+        let instructions = """
+        You write the notes of a meeting from its transcript, for the person who recorded it ("Me"). \
+        Write in the language the meeting was held in. The transcript comes from speech recognition: \
+        fix obvious mis-hearings silently, never invent facts.
+        - "summary": 2–4 short sentences on what the meeting was about and where it landed.
+        - "decisions": what was decided, one short line each ([] if none).
+        - "actions": things someone committed to do. "title" is a short imperative to-do IN THE MEETING'S \
+        LANGUAGE (an Italian meeting gives Italian to-dos); "owner" is who \
+        does it ("Me" when it is the person recording, a name otherwise, null if unclear); "due" is \
+        YYYY-MM-DD only when a day was said, taken from this calendar whose first entry is today: \
+        \(calendar); "quote" is the short phrase of the transcript it comes from.
+        Answer only with the JSON.
+        """
+        let schema: [String: Any] = [
+            "type": "object", "additionalProperties": false, "required": ["summary", "decisions", "actions"],
+            "properties": [
+                "summary": ["type": "string"],
+                "decisions": ["type": "array", "items": ["type": "string"]],
+                "actions": ["type": "array", "items": [
+                    "type": "object", "additionalProperties": false,
+                    "required": ["title", "owner", "due", "quote"],
+                    "properties": [
+                        "title": ["type": "string"],
+                        "owner": ["type": ["string", "null"]],
+                        "due": ["type": ["string", "null"]],
+                        "quote": ["type": "string"],
+                    ],
+                ]],
+            ],
+        ]
+        struct Answer: Decodable {
+            struct Action: Decodable { let title: String; let owner: String?; let due: String?; let quote: String }
+            let summary: String
+            let decisions: [String]
+            let actions: [Action]
+        }
+        var input = "Meeting: \(title)\n\nTranscript:\n\(transcript)"
+        if !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            input += "\n\nThe person's own notes:\n\(notes)"
+        }
+        let data = try await AIRunner.json(engine, instructions: instructions, input: input, schema: schema, timeout: 120)
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw AIRunner.Failure.badOutput }
+        return MeetingDigest(
+            summary: answer.summary.trimmingCharacters(in: .whitespacesAndNewlines),
+            decisions: answer.decisions.filter { !$0.isEmpty },
+            actions: answer.actions.compactMap { action in
+                let title = action.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty else { return nil }
+                // Someone else's task is still worth tracking — as theirs.
+                let owner = action.owner.flatMap { $0 == "Me" ? nil : $0 }
+                return ProposedTodo(title: owner.map { "\(title) (\($0))" } ?? title, collectionID: nil,
+                                    dueDate: action.due.flatMap(day.date(from:)), steps: [], quote: action.quote)
+            })
+    }
+}
+
+struct MeetingDigest: Sendable {
+    var summary: String
+    var decisions: [String]
+    var actions: [ProposedTodo]
 }

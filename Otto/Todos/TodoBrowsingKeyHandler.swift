@@ -185,6 +185,9 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
                         if lower == "a" { NotificationCenter.default.post(name: .meetingTaskCommand, object: "previous"); return true }
                         if lower == "c" { NotificationCenter.default.post(name: .meetingTaskCommand, object: "completed"); return true }
                         if lower == "u" { notes.undoMeetingLink(); return true }
+                if lower == "r", MeetingRecorder.isAvailable, let open = notes.openNote {
+                    MeetingRecorder.record(open); return true
+                }
                     }
                     // A task draft/title is its own editor, not the note body.
                     if let responder = NSApp.keyWindow?.firstResponder as? NSTextView,

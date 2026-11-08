@@ -1388,4 +1388,15 @@ notes and an editor with no top bar.
   English. The spoken language is now a choice (Settings › AI › Voice, and ⇥
   while listening, shown in the card), and ⏎ waits up to 2 s for the
   recognizer's FINAL result instead of taking the last partial one.
+- Same day: meeting transcript. "Record" in a meeting note's controls (R from
+  them) transcribes the microphone ("Me") and, on macOS 14.2+, the call's
+  audio through a Core Audio process tap ("Others"), both on device, rolling
+  to a fresh recognition task every 50 s. Stop writes a timed transcript to
+  the note's own `transcript` field and, with AI on, a summary + decisions to
+  `digest` — beside the body, never in it, because the open editor owns the
+  body and would overwrite an outside write. Action items come back as
+  proposals; ⏎ adds them as the meeting's tasks via addMeetingItem, linked to
+  the phrase they came from. Both fields are in the Markdown mirror. The AI
+  must be told to write to-dos in the meeting's language: left alone it
+  summarised in Italian and titled the to-dos in English.
 

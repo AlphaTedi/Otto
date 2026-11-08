@@ -316,6 +316,8 @@ final class MarkdownVault: ObservableObject {
         for item in CompletedArchive.shared.entries where item.meetingNoteID == note.id && !ids.contains(item.taskID ?? UUID()) {
             out += "- [x] \(item.title.vaultLine) ✅ \(VaultFormatters.cached("yyyy-MM-dd").string(from: item.completedAt))\n"
         }
+        if let digest = note.digest { out += "\n### \(L10n.t("meeting.summary"))\n\n\(digest)\n" }
+        if let transcript = note.transcript { out += "\n### \(L10n.t("meeting.transcript"))\n\n\(transcript)\n" }
         return out
     }
 

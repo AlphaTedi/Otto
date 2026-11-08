@@ -30,6 +30,11 @@ struct QuickNote: Identifiable, Codable, Equatable {
     var title: String
     var titleSource: NoteTitleSource
     var meetingContext: MeetingNoteContext? = nil
+    /// A recorded meeting's transcript, "[mm:ss] Me: …" lines (AI powers).
+    /// Kept beside the body, never in it: the open editor owns the body.
+    var transcript: String? = nil
+    /// The AI's summary of the recording, as Markdown.
+    var digest: String? = nil
 
     var firstLine: String {
         content.split(separator: "\n").first.map(String.init) ?? content
@@ -71,12 +76,14 @@ struct QuickNote: Identifiable, Codable, Equatable {
     // Every new field gets a decodeIfPresent line here.
 
     enum CodingKeys: String, CodingKey {
-        case id, content, createdAt, updatedAt, title, titleSource, meetingContext
+        case id, content, createdAt, updatedAt, title, titleSource, meetingContext, transcript, digest
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         meetingContext = try c.decodeIfPresent(MeetingNoteContext.self, forKey: .meetingContext)
+        transcript = try c.decodeIfPresent(String.self, forKey: .transcript)
+        digest = try c.decodeIfPresent(String.self, forKey: .digest)
         id = try c.decode(UUID.self, forKey: .id)
         content = try c.decode(String.self, forKey: .content)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -373,6 +380,30 @@ final class NotesStore: ObservableObject {
 
     /// Edit a note's body in place. There is no edit mode and no Save button:
     /// the open note IS the editor.
+    /// A recording's transcript, added after any earlier one of the same note.
+    func appendTranscript(_ text: String, to id: UUID, startedAt: Date) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        let time = DateFormatter.localizedString(from: startedAt, dateStyle: .none, timeStyle: .short)
+        let block = "\(L10n.t("meeting.recording")) \(time)\n\(text)"
+        notes[index].transcript = notes[index].transcript.map { $0 + "\n\n" + block } ?? block
+        notes[index].updatedAt = Date()
+        saveNow()
+        MarkdownVault.shared.scheduleExport()
+    }
+
+    /// The AI's summary and decisions, shown above the note's body.
+    func prependDigest(_ digest: MeetingDigest, to id: UUID) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        var text = digest.summary
+        if !digest.decisions.isEmpty {
+            text += "\n\n**\(L10n.t("meeting.decisions"))**\n" + digest.decisions.map { "- " + $0 }.joined(separator: "\n")
+        }
+        notes[index].digest = text
+        notes[index].updatedAt = Date()
+        saveNow()
+        MarkdownVault.shared.scheduleExport()
+    }
+
     func setBody(_ text: String, for id: UUID) {
         if pendingMeetingNote?.id == id, !text.isEmpty {
             pendingMeetingNote?.content = text

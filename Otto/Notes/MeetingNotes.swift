@@ -127,6 +127,13 @@ struct MeetingContextControls: View {
     let note: QuickNote
     @ObservedObject private var notes = NotesStore.shared
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
+
+    private var keysHint: String {
+        var parts = ["H · " + L10n.t("meeting.previous"), "L · " + L10n.t("meeting.link"),
+                     "A · " + L10n.t("meeting.openPrevious")]
+        if MeetingRecorder.isAvailable { parts.append("R · " + L10n.t("meeting.record")) }
+        return parts.joined(separator: "   ")
+    }
     var body: some View {
         if let context = note.meetingContext {
             VStack(alignment: .leading, spacing: 6) {
@@ -137,9 +144,10 @@ struct MeetingContextControls: View {
                     }
                     Button(L10n.t("meeting.link")) { notes.meetingLinkPicker = true; notes.meetingSelection = 0 }
                     if notes.canUndoMeetingLink { Button(L10n.t("notes.undo")) { notes.undoMeetingLink() } }
+                    MeetingRecordButton(note: note)
                 }.buttonStyle(.plain).font(.system(size: 11))
                 if notes.meetingFocus == 3 {
-                    Text("H · " + L10n.t("meeting.previous") + "   L · " + L10n.t("meeting.link") + "   A · " + L10n.t("meeting.openPrevious"))
+                    Text(keysHint)
                         .font(.system(size: 10)).foregroundStyle(DSColor.textSecondary)
                 }
             // Floating panels: on the title's column (53), not an offset of

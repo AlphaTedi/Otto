@@ -1,0 +1,168 @@
+import AVFoundation
+import SwiftUI
+
+// MARK: - Meeting transcript (AI powers, phase 4)
+//
+// "Record" in a meeting note: Otto transcribes the user's microphone ("Me")
+// and, on macOS 14.2+, what the call is playing ("Others") — both on this
+// Mac, nothing written to disk but the text. Stop turns the two streams into
+// one timed transcript on the note; with the user's AI connected it then
+// writes a summary at the top of the note and proposes the action items as
+// to-dos linked to it.
+
+@MainActor
+final class MeetingRecorder: ObservableObject {
+    static let shared = MeetingRecorder()
+
+    @Published private(set) var noteID: UUID?
+    /// The note of the last recording: its summary and errors show there.
+    @Published private(set) var lastNoteID: UUID?
+    @Published private(set) var startedAt: Date?
+    @Published private(set) var liveText = ""
+    @Published private(set) var error: String?
+    /// The summary is being written.
+    @Published private(set) var isSummarizing = false
+    /// False when only the microphone could be captured.
+    @Published private(set) var hearsOthers = false
+
+    var isRecording: Bool { noteID != nil }
+
+    private let engine = AVAudioEngine()
+    private var mine: TranscriptStream?
+    private var theirs: TranscriptStream?
+    private var tap: AnyObject?
+
+    static var isAvailable: Bool { AIExperiment.isOn }
+
+    func toggle(note id: UUID) {
+        if noteID == id { stop() } else { start(note: id) }
+    }
+
+    func start(note id: UUID) {
+        guard !isRecording else { return }
+        error = nil
+        lastNoteID = id
+        Task {
+            guard await VoiceTranscriber.requestMicrophoneAccess(),
+                  await VoiceTranscriber.requestAuthorization() == .authorized else {
+                error = L10n.t("voice.err.permission"); return
+            }
+            let origin = Date()
+            let locale = VoiceTranscriber.preferredLocale()
+            guard let mine = TranscriptStream(locale: locale, origin: origin) else {
+                error = L10n.t("voice.err.onDevice"); return
+            }
+            mine.onChange = Self.changeHandler()
+            mine.start()
+            self.mine = mine
+
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                mine.stop(); error = L10n.t("voice.err.noInput"); return
+            }
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tapBlock(mine))
+            do { try engine.start() } catch {
+                input.removeTap(onBus: 0); mine.stop()
+                self.error = error.localizedDescription; return
+            }
+
+            hearsOthers = false
+            if #available(macOS 14.2, *), let theirs = TranscriptStream(locale: locale, origin: origin) {
+                theirs.onChange = Self.changeHandler()
+                let systemTap = SystemAudioTap()
+                do {
+                    try systemTap.start(onBuffer: Self.bufferSink(theirs))
+                    theirs.start()
+                    self.theirs = theirs
+                    self.tap = systemTap
+                    hearsOthers = true
+                } catch {
+                    systemTap.stop()
+                }
+            }
+            withAnimation(NotchAnimation.contentHug) {
+                startedAt = origin
+                noteID = id
+            }
+        }
+    }
+
+    func stop() {
+        guard let id = noteID else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        if #available(macOS 14.2, *) { (tap as? SystemAudioTap)?.stop() }
+        tap = nil
+        mine?.stop()
+        theirs?.stop()
+        let started = startedAt ?? Date()
+        withAnimation(NotchAnimation.contentHug) {
+            noteID = nil
+            startedAt = nil
+        }
+        // The last words of each stream arrive a beat after the audio ends.
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            let transcript = Self.merge(mine: mine?.snapshot ?? [], theirs: theirs?.snapshot ?? [],
+                                        hearsOthers: theirs != nil)
+            mine = nil
+            theirs = nil
+            liveText = ""
+            guard !transcript.isEmpty else { return }
+            NotesStore.shared.appendTranscript(transcript, to: id, startedAt: started)
+            await summarize(note: id, transcript: transcript)
+        }
+    }
+
+    private func summarize(note id: UUID, transcript: String) async {
+        guard let engine = AIConnection.shared.activeEngine,
+              let note = NotesStore.shared.notes.first(where: { $0.id == id }) else { return }
+        isSummarizing = true
+        defer { isSummarizing = false }
+        do {
+            let digest = try await AITasks.summarizeMeeting(transcript: transcript, notes: note.content,
+                                                            title: note.meetingContext?.title ?? note.title,
+                                                            engine: engine)
+            NotesStore.shared.prependDigest(digest, to: id)
+            AIProposals.shared.propose(digest.actions, meetingNote: id)
+        } catch {
+            if case AIRunner.Failure.notSignedIn = error { AIConnection.shared.markSignedOut(engine) }
+            self.error = String(format: L10n.t("ai.failed"), engine.name)
+        }
+    }
+
+    /// The last few lines, live, for the recording card.
+    private func refreshLive() {
+        let merged = Self.merge(mine: mine?.snapshot ?? [], theirs: theirs?.snapshot ?? [], hearsOthers: theirs != nil)
+        liveText = merged.split(separator: "\n").suffix(3).joined(separator: "\n")
+    }
+
+    /// "[03:12] Me: …" lines, both voices in time order.
+    nonisolated static func merge(mine: [TranscriptStream.Segment], theirs: [TranscriptStream.Segment],
+                                  hearsOthers: Bool) -> String {
+        let me = hearsOthers ? L10n.t("meeting.me") : nil
+        let others = L10n.t("meeting.others")
+        let lines = mine.map { ($0.start, me, $0.text) } + theirs.map { ($0.start, Optional(others), $0.text) }
+        return lines.sorted { $0.0 < $1.0 }.map { start, who, text in
+            let stamp = String(format: "[%02d:%02d]", Int(start) / 60, Int(start) % 60)
+            return [stamp, who.map { $0 + ":" }, text].compactMap { $0 }.joined(separator: " ")
+        }.joined(separator: "\n")
+    }
+
+    // Built outside the main actor: Core Audio calls them on its own queues
+    // (the dictation crash of 2026-11-08).
+    nonisolated private static func tapBlock(_ stream: TranscriptStream) -> AVAudioNodeTapBlock {
+        let block: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in stream.append(buffer) }
+        return block
+    }
+
+    nonisolated private static func bufferSink(_ stream: TranscriptStream) -> @Sendable (AVAudioPCMBuffer) -> Void {
+        { buffer in stream.append(buffer) }
+    }
+
+    nonisolated private static func changeHandler() -> @Sendable () -> Void {
+        { Task { @MainActor in MeetingRecorder.shared.refreshLive() } }
+    }
+}

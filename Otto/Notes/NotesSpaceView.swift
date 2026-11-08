@@ -1200,7 +1200,10 @@ private struct NoteDetailView: View {
                 // old well-shaped title bar is not drawn as well.
                 contextBar
             }
-            if note.meetingContext != nil { MeetingContextControls(note: note) }
+            if note.meetingContext != nil {
+                MeetingContextControls(note: note)
+                MeetingAIBlock(note: note)
+            }
             if vault.mirrorError {
                 Text(L10n.t("meeting.mirrorFailed")).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary).padding(.horizontal, 22)
             }

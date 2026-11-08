@@ -19,6 +19,9 @@ final class AIProposals: ObservableObject {
     @Published private(set) var excluded: Set<UUID> = []
     @Published var focus = 0
     private(set) var engine: AIEngine?
+    /// Set when the proposals are a meeting's action items: they are created
+    /// as that note's tasks, linked to the phrase they came from.
+    @Published private(set) var meetingNoteID: UUID?
     private var work: Task<Void, Never>?
 
     var isActive: Bool { phase != .idle }
@@ -56,6 +59,26 @@ final class AIProposals: ObservableObject {
         return true
     }
 
+    /// A meeting's action items, ready to confirm.
+    func propose(_ todos: [ProposedTodo], meetingNote id: UUID) {
+        guard !todos.isEmpty else { return }
+        work?.cancel()
+        meetingNoteID = id
+        excluded = []
+        focus = 0
+        withAnimation(NotchAnimation.contentHug) {
+            items = todos
+            phase = .ready
+        }
+    }
+
+    /// Where a proposal with no section of its own goes.
+    var fallbackCollectionID: UUID? {
+        let store = TodoStore.shared
+        if meetingNoteID != nil { return store.pickerSections().first?.id ?? store.firstUserCollection?.id }
+        return store.draftDestination?.id ?? store.activeCollectionID
+    }
+
     /// Esc: the proposals go, the text stays in the row to edit or file.
     func cancel() {
         work?.cancel()
@@ -63,28 +86,37 @@ final class AIProposals: ObservableObject {
             phase = .idle
             items = []
         }
-        TodoStore.shared.draftWantsFocus = true
+        if meetingNoteID == nil { TodoStore.shared.draftWantsFocus = true }
+        meetingNoteID = nil
     }
 
     /// ⏎: every proposal not left out becomes a to-do.
     func confirm() {
         guard phase == .ready else { return }
         let store = TodoStore.shared
-        let fallback = store.draftDestination?.id ?? store.activeCollectionID
+        let fallback = fallbackCollectionID
         // Reversed: each new to-do lands at the TOP of its list, so the first
         // proposal is added last and stays first.
         for item in items.reversed() where !excluded.contains(item.id) {
             guard let target = item.collectionID ?? fallback else { continue }
             let title = item.dueDate.map { item.title + " " + NLDateParser.token(for: $0) } ?? item.title
-            guard let created = store.addItem(title: title, collectionID: target, dueDate: item.dueDate) else { continue }
+            let created: TodoItem?
+            if let note = meetingNoteID {
+                created = store.addMeetingItem(title: title, collectionID: target, dueDate: item.dueDate,
+                                               noteID: note, phrase: item.quote)
+            } else {
+                created = store.addItem(title: title, collectionID: target, dueDate: item.dueDate)
+            }
+            guard let created else { continue }
             for step in item.steps { store.addChecklistItem(step, to: created.id) }
         }
-        store.draftTitle = ""
+        if meetingNoteID == nil { store.draftTitle = "" }
+        meetingNoteID = nil
         withAnimation(NotchAnimation.contentHug) {
             phase = .idle
             items = []
         }
-        store.draftWantsFocus = true
+        if store.panelMode == .browsing { store.draftWantsFocus = true }
     }
 
     func toggleFocused() {
@@ -136,11 +168,13 @@ final class AIProposals: ObservableObject {
 /// The proposals, under the first row: a header that says who is sorting,
 /// then one row per to-do with its day and section.
 struct AIProposalsCard: View {
+    /// The meeting note this card stands in, or nil under the first row.
+    var meetingNote: UUID? = nil
     @ObservedObject private var proposals = AIProposals.shared
     @ObservedObject private var store = TodoStore.shared
 
     var body: some View {
-        if proposals.isActive {
+        if proposals.isActive, proposals.meetingNoteID == meetingNote {
             VStack(alignment: .leading, spacing: 2) {
                 header
                 if proposals.phase == .ready {
@@ -181,7 +215,7 @@ struct AIProposalsCard: View {
 
     private func row(_ item: ProposedTodo, index: Int) -> some View {
         let included = !proposals.excluded.contains(item.id)
-        let section = item.collectionID.flatMap(store.collection(id:)) ?? store.draftDestination
+        let section = (item.collectionID ?? proposals.fallbackCollectionID).flatMap(store.collection(id:))
         return HStack(spacing: 10) {
             OttoIcon(included ? "checkmark.circle.fill" : "circle", pointSize: 13)
                 .foregroundStyle(included ? (section?.color ?? .accentColor) : Color.secondary)
