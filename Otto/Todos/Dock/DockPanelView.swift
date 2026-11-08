@@ -81,7 +81,7 @@ struct DockPanelView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     DockTodoFirstRow()
                         .notchEntry(index: 0)
-                    AIProposalsCard()
+                    AIDraftExtras()
                         .padding(.horizontal, NotchContainerMetrics.highlightInFrame)
                         .padding(.vertical, 6)
                     TodoBrowsingView()

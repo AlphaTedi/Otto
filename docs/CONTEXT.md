@@ -1376,4 +1376,11 @@ notes and an editor with no top bar.
   leaves one out, ←/→ changes its section, Esc gives the text back. The
   instructions carry the next 14 days spelled out: left to count, the model
   turned "Friday" into Saturday.
+- Same day: the mic. In the first row's trailing slot while it is empty, or
+  ⇧⌘V; ⏎ ends it, Esc drops it. On-device SFSpeechRecognizer (the shelved
+  VoiceTranscriber, back from aab586f^), in the language the person SPEAKS —
+  the first preferred language with an on-device model — not the app's. With
+  AI on the words become proposals; without, they land in the row as text.
+  The audio-input entitlement and both usage strings are back, and
+  release.sh requires the entitlement again.
 

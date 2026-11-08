@@ -547,6 +547,7 @@ final class TodoStore: ObservableObject {
             || DockState.shared.isBusy
             // AI proposals waiting for ⏎ or Esc.
             || AIProposals.shared.isActive
+            || VoiceDictation.shared.isActive
     }
 
     /// QF: Quick Find state — query, cross-category matches, ↑↓ selection.

@@ -356,7 +356,8 @@ struct TodoCaptureHeader: View {
             isTyping: isTyping,
             saveLabel: L10n.t("capture.save"),
             onSave: { store.commitDraft() },
-            onDot: { store.cycleCollection() }
+            onDot: { store.cycleCollection() },
+            accessory: VoiceDictation.isAvailable && !isTyping ? AnyView(VoiceMicButton()) : nil
         ) {
             HighlightingTitleField(
                 text: $store.draftTitle,

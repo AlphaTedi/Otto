@@ -234,7 +234,7 @@ struct TodoTabView: View {
                         .measureHeight(DraftBlockKey.self)
                 }
                 if !isContainerLayout, store.panelMode == .browsing {
-                    AIProposalsCard()
+                    AIDraftExtras()
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                 }

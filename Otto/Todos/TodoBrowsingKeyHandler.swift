@@ -74,6 +74,16 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
 
             // AI proposals are modal while up (AIProposals): ⏎ adds, Esc
             // drops, ↑↓ Space ←→ edit.
+            if VoiceDictation.shared.isActive {
+                if cmd, shift, keyCode == 9 { VoiceDictation.shared.finish(); return true }
+                if VoiceDictation.shared.handleKey(keyCode: keyCode) { return true }
+            }
+            // ⇧⌘V — talk to Otto, from anywhere in a list.
+            if cmd, shift, !option, !control, keyCode == 9, VoiceDictation.isAvailable,
+               store.panelMode == .browsing {
+                VoiceDictation.shared.toggle()
+                return true
+            }
             if AIProposals.shared.isActive {
                 if AIProposals.shared.handleKey(keyCode: keyCode, cmd: cmd, option: option) { return true }
             }
