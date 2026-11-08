@@ -1600,6 +1600,21 @@ enum DebugDriver {
                     }
                     appendState("ai-status: on=\(AIExperiment.isOn) chosen=\(AIConnection.shared.chosen?.rawValue ?? "-") | " + lines.joined(separator: " | "))
                 }
+            } else if command.hasPrefix("ai-propose ") {
+                // ai-propose <text>: the ⌥⏎ path, without a keyboard.
+                let text = String(command.dropFirst("ai-propose ".count))
+                AIConnection.shared.refresh()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    let started = AIProposals.shared.start(text: text)
+                    appendState("ai-propose: started=\(started) engine=\(AIConnection.shared.activeEngine?.rawValue ?? "-")")
+                }
+            } else if command == "ai-propose-confirm" {
+                AIProposals.shared.confirm()
+                appendState("ai-propose-confirm: phase=\(AIProposals.shared.phase)")
+            } else if command == "ai-propose-status" {
+                let p = AIProposals.shared
+                appendState("ai-propose-status: phase=\(p.phase) items=\(p.items.map(\.title))")
             } else if command.hasPrefix("ai-extract ") {
                 // ai-extract [claude|codex] <text>
                 var text = String(command.dropFirst("ai-extract ".count))

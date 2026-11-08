@@ -1371,3 +1371,9 @@ notes and an editor with no top bar.
   (~24k tokens of the plan, mostly its own system prompt). `claude auth status`
   can say signed in while the session has expired: a run's auth failure
   marks the engine signed out.
+- Same day: ⌥⏎ in the first row sends the draft to the engine; the answer
+  comes back as PROPOSALS under the row (AIProposals): ⏎ adds them all, Space
+  leaves one out, ←/→ changes its section, Esc gives the text back. The
+  instructions carry the next 14 days spelled out: left to count, the model
+  turned "Friday" into Saturday.
+

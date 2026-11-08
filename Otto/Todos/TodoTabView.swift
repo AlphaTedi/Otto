@@ -233,6 +233,11 @@ struct TodoTabView: View {
                         .padding(.bottom, 11.5)
                         .measureHeight(DraftBlockKey.self)
                 }
+                if !isContainerLayout, store.panelMode == .browsing {
+                    AIProposalsCard()
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
                 if isContainerLayout, store.panelMode == .browsing {
                     InlineDraftRow(accent: store.draftDestination?.color ?? PanelMetrics.accent)
                         .padding(.horizontal, PanelMetrics.barOuterInset)

@@ -545,6 +545,8 @@ final class TodoStore: ObservableObject {
         panelMode != .browsing || draftFocused
             // The B3 dock's space menu or new-space card is up.
             || DockState.shared.isBusy
+            // AI proposals waiting for ⏎ or Esc.
+            || AIProposals.shared.isActive
     }
 
     /// QF: Quick Find state — query, cross-category matches, ↑↓ selection.

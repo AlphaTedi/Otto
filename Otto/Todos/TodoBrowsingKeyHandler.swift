@@ -72,6 +72,12 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
             let store = TodoStore.shared
             let lower = chars.lowercased()
 
+            // AI proposals are modal while up (AIProposals): ⏎ adds, Esc
+            // drops, ↑↓ Space ←→ edit.
+            if AIProposals.shared.isActive {
+                if AIProposals.shared.handleKey(keyCode: keyCode, cmd: cmd, option: option) { return true }
+            }
+
             // A meeting alert owns ⌘↩ and S while it is up — the two keys its
             // card advertises. Neither was wired to the card itself: ⌘↩ fell
             // to whatever the list did with it (complete a focused to-do), and
@@ -780,6 +786,11 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
             // panel (Marcello, 2026-09-30). With nothing to join it still
             // files the draft.
             if cmd, !shift, keyCode == 36, draftHasCaret(), CalendarStore.shared.joinNextMeeting() {
+                return true
+            }
+            // ⌥⏎ — let the user's AI split the draft into sorted to-dos.
+            if option, !cmd, !control, keyCode == 36, draftHasCaret(),
+               AIProposals.shared.start(text: store.draftTitle) {
                 return true
             }
             if handleDraft(store, keyCode: keyCode) { return true }

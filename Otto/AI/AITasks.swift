@@ -32,6 +32,11 @@ enum AITasks {
         weekday.locale = Locale(identifier: "en_US_POSIX")
         weekday.dateFormat = "EEEE"
 
+        // The next two weeks spelled out: models miscount weekdays ("Friday"
+        // came back as Saturday) when left to do the arithmetic.
+        let calendar = (0..<14).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: now) }
+            .map { "\(weekday.string(from: $0)) \(day.string(from: $0))" }
+            .joined(separator: ", ")
         let instructions = """
         You turn what a person said into to-dos for their to-do app. Today is \
         \(weekday.string(from: now)) \(day.string(from: now)).
@@ -39,7 +44,8 @@ enum AITasks {
         without the date words ("tomorrow", "on Friday") and without filler.
         - "section": the best match among these names, or null if none fits: \
         \(sections.map(\.name).joined(separator: ", ")).
-        - "due": the day as YYYY-MM-DD when the person said one (resolve relative days from today), else null.
+        - "due": the day as YYYY-MM-DD when the person said one, else null. Take it from this calendar, \
+        where the first entry is today: \(calendar).
         - "steps": sub-steps only when the person listed parts of one task, else [].
         - Ignore greetings, thinking aloud and anything that is not something to do.
         Answer only with the JSON.
