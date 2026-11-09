@@ -1426,4 +1426,13 @@ notes and an editor with no top bar.
   card; the proposals appear when ready. ↵ hides while the mic is busy, and
   Esc puts the row back as it was. The listening card survives only for an
   error (permission, no on-device model).
+- Same day: no language to pick. The microphone feeds one on-device
+  recognizer per language the person uses (preferred languages + Italian and
+  English, max 3); the row shows the candidate that reads most like its own
+  language (NLLanguageRecognizer fit × words heard). Checked headlessly in
+  Otto Lab by feeding `say` audio through the same pipeline (dial kit
+  "voice-file"): Italian chose it-IT, English chose en-US. Recognition errors
+  are no longer dropped — the first version swallowed them, so a failing
+  recognizer left the row empty with no reason; they now show under the row
+  and log to com.notchsnap.app/voice (buffers, results, errors).
 

@@ -51,12 +51,9 @@ final class DialKit {
         }
         panel.orderFrontRegardless()
         self.panel = panel
-        #if DEBUG
         listenForDebugCommands()
-        #endif
     }
 
-    #if DEBUG
     /// `otto.dialkit` notifications, for the headless harness: a state's raw
     /// value stages it, "snap <path>" writes the panel to a PNG.
     private func listenForDebugCommands() {
@@ -70,6 +67,19 @@ final class DialKit {
                         view.cacheDisplay(in: view.bounds, to: rep)
                         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                     }
+                } else if command.hasPrefix("voice-file ") {
+                    // The transcriber fed from a file; the result lands in
+                    // /tmp/otto-dialkit.txt.
+                    let url = URL(fileURLWithPath: String(command.dropFirst("voice-file ".count)))
+                    Task { @MainActor in
+                        let result = await VoiceDictation.shared.transcriber.transcribeFile(url)
+                        let line = "voice-file \(url.lastPathComponent): \(result)\n"
+                        if let handle = FileHandle(forWritingAtPath: "/tmp/otto-dialkit.txt") {
+                            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+                        } else {
+                            try? line.write(toFile: "/tmp/otto-dialkit.txt", atomically: true, encoding: .utf8)
+                        }
+                    }
                 } else if command == "reset" {
                     DialStager.reset(collapse: true)
                 } else if let state = DialState(rawValue: command) {
@@ -78,7 +88,6 @@ final class DialKit {
             }
         }
     }
-    #endif
 }
 
 /// The states, in the order a person meets them.

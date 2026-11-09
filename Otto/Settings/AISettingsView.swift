@@ -5,7 +5,6 @@ import SwiftUI
 struct AISettingsView: View {
     @ObservedObject private var connection = AIConnection.shared
     @AppStorage(AIExperiment.key) private var aiPowers = false
-    @AppStorage(VoiceTranscriber.languageKey) private var voiceLanguage = ""
     @State private var trial: String?
     @State private var trying = false
 
@@ -34,24 +33,6 @@ struct AISettingsView: View {
                 Text("Your AI")
             } footer: {
                 Text("Signing in happens in the tool's own login, in Terminal. Otto never sees or stores your credentials.")
-            }
-
-            Section {
-                SettingRow(title: "Spoken language",
-                           subtitle: "What Otto listens for when you talk to it. Tab switches it while listening.") {
-                    Picker("Spoken language", selection: $voiceLanguage) {
-                        Text("Automatic").tag("")
-                        ForEach(VoiceTranscriber.languageChoices(), id: \.identifier) { locale in
-                            Text(languageName(locale)).tag(locale.identifier)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-            } header: {
-                Text("Voice")
-            } footer: {
-                Text("Speech is transcribed on this Mac, in the language chosen here.")
             }
 
             if aiPowers {

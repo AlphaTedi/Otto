@@ -24,6 +24,7 @@ final class VoiceDictation: ObservableObject {
     /// What the row held before listening; the words heard follow it.
     private var prefix = ""
     private var feed: AnyCancellable?
+    private var failureWatch: AnyCancellable?
 
     /// The mic only shows while the experiment is on.
     static var isAvailable: Bool { AIExperiment.isOn }
@@ -46,6 +47,18 @@ final class VoiceDictation: ObservableObject {
         feed = transcriber.$transcript.dropFirst().sink { [weak self] heard in
             guard let self, self.isListening else { return }
             TodoStore.shared.draftTitle = self.compose(heard)
+        }
+        // Recognition failing outright is said, not swallowed.
+        failureWatch = transcriber.$failure.compactMap { $0 }.sink { [weak self] message in
+            guard let self, self.isListening else { return }
+            self.transcriber.stop()
+            self.feed = nil
+            TodoStore.shared.draftTitle = self.prefix
+            withAnimation(Motion.contentHug) {
+                self.isListening = false
+                self.isFinishing = false
+                self.error = message
+            }
         }
         NotchController.shared.focusPanel()
         Task {
@@ -79,24 +92,6 @@ final class VoiceDictation: ObservableObject {
         }
     }
 
-    /// ⇥ while listening: the next language, starting over in it.
-    func switchLanguage() {
-        let choices = VoiceTranscriber.languageChoices()
-        guard choices.count > 1 else { return }
-        let current = transcriber.locale.identifier.replacingOccurrences(of: "_", with: "-")
-        let index = choices.firstIndex { $0.identifier == current } ?? -1
-        UserDefaults.standard.set(choices[(index + 1) % choices.count].identifier, forKey: VoiceTranscriber.languageKey)
-        transcriber.stop()
-        Task {
-            do { try await transcriber.start() } catch {
-                withAnimation(Motion.contentHug) {
-                    isListening = false
-                    self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                }
-            }
-        }
-    }
-
     private func compose(_ heard: String) -> String {
         heard.isEmpty ? prefix : (prefix.isEmpty ? heard : prefix + " " + heard)
     }
@@ -127,7 +122,6 @@ final class VoiceDictation: ObservableObject {
         switch keyCode {
         case 53: cancel()
         case 36, 76: if isListening { finish() } else if !isFinishing { cancel() }
-        case 48: if isListening, !isFinishing { switchLanguage() }
         default: return isListening        // the words are spoken, not typed
         }
         return true
@@ -194,13 +188,11 @@ struct VoiceListeningCard: View {
     }
 }
 
-/// The row's placeholder while listening and nothing is heard yet:
-/// "Listening… · Italiano" — the language ⇥ switches.
+/// The row's placeholder while listening and nothing is heard yet. The
+/// language is found by itself (VoiceTranscriber), so it is not shown.
 @MainActor
 func listeningPlaceholder() -> String? {
-    let dictation = VoiceDictation.shared
-    guard dictation.isListening else { return nil }
-    return L10n.t("voice.listening") + " \u{00B7} " + languageName(dictation.transcriber.locale) + "  \u{21E5}"
+    VoiceDictation.shared.isListening ? L10n.t("voice.listening") : nil
 }
 
 /// "Italiano", "English" — each language in its own words.

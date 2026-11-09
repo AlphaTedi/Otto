@@ -1653,6 +1653,12 @@ enum DebugDriver {
                 appendState("call-offer: offer=\(MeetingRecorder.shared.offer?.appName ?? "-")")
             } else if command == "call-active" {
                 appendState("call-active: \(CallDetector.activeCall().map { "\($0.appName) (\($0.bundleID))" } ?? "none")")
+            } else if command.hasPrefix("voice-file ") {
+                let url = URL(fileURLWithPath: String(command.dropFirst("voice-file ".count)))
+                Task { @MainActor in
+                    let result = await VoiceDictation.shared.transcriber.transcribeFile(url)
+                    appendState("voice-file \(url.lastPathComponent): \(result)")
+                }
             } else if command == "ai-propose-confirm" {
                 AIProposals.shared.confirm()
                 appendState("ai-propose-confirm: phase=\(AIProposals.shared.phase)")
