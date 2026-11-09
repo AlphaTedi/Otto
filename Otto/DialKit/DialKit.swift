@@ -1,0 +1,311 @@
+#if DEBUG || OTTO_LAB
+import AppKit
+import SwiftUI
+
+// MARK: - Dial kit: every AI-powers screen on demand (EXPERIMENT ONLY)
+//
+// A small floating panel in the bottom-right corner of the screen that stages
+// each new state of the AI branch — listening, proposals, the call offer,
+// recording, the summary — without a microphone, a call or a model, so each
+// one can be looked at and commented on.
+//
+// NOT FOR MAIN. Debug and Otto Lab only, and when the branch is merged this
+// folder (Otto/DialKit) and its one line in AppDelegate are left out
+// (docs/AI_PLAN.md).
+
+@MainActor
+final class DialKit {
+    static let shared = DialKit()
+    private var panel: NSPanel?
+
+    func show() {
+        guard panel == nil else { panel?.orderFrontRegardless(); return }
+        let size = NSSize(width: 300, height: 560)
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                            styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel, .hudWindow],
+                            backing: .buffered, defer: false)
+        panel.title = "Otto · AI dial kit"
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.contentView = NSHostingView(rootView: DialKitView())
+        if let screen = NSScreen.main {
+            let visible = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: visible.maxX - size.width - 20, y: visible.minY + 20))
+        }
+        panel.orderFrontRegardless()
+        self.panel = panel
+        #if DEBUG
+        listenForDebugCommands()
+        #endif
+    }
+
+    #if DEBUG
+    /// `otto.dialkit` notifications, for the headless harness: a state's raw
+    /// value stages it, "snap <path>" writes the panel to a PNG.
+    private func listenForDebugCommands() {
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("otto.dialkit"),
+                                                            object: nil, queue: .main) { note in
+            let command = note.object as? String ?? ""
+            MainActor.assumeIsolated {
+                if command.hasPrefix("snap "), let view = DialKit.shared.panel?.contentView {
+                    let path = String(command.dropFirst(5))
+                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    }
+                } else if command == "reset" {
+                    DialStager.reset(collapse: true)
+                } else if let state = DialState(rawValue: command) {
+                    DialStager.stage(state)
+                }
+            }
+        }
+    }
+    #endif
+}
+
+/// The states, in the order a person meets them.
+enum DialState: String, CaseIterable, Identifiable {
+    case micRest, listening, listeningError, dictationNoAI, sorting, proposals, sortFailed
+    case offer, recordingNote, recordingClosed, recordingMicOnly, summarizing, finished, summaryFailed
+    case settings
+
+    var id: String { rawValue }
+
+    var group: String {
+        switch self {
+        case .micRest, .listening, .listeningError, .dictationNoAI, .sorting, .proposals, .sortFailed:
+            return "Talk to Otto"
+        case .offer, .recordingNote, .recordingClosed, .recordingMicOnly, .summarizing, .finished, .summaryFailed:
+            return "Meeting notetaker"
+        case .settings:
+            return "Connection"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .micRest: return "First row with the mic"
+        case .listening: return "Listening, words coming in"
+        case .listeningError: return "Listening failed (permission)"
+        case .dictationNoAI: return "No AI: words land in the row"
+        case .sorting: return "Sorting with Claude…"
+        case .proposals: return "Proposals ready (one left out)"
+        case .sortFailed: return "Sorting failed (sign in again)"
+        case .offer: return "Call detected: the offer"
+        case .recordingNote: return "Recording, in the meeting note"
+        case .recordingClosed: return "Recording, notch closed"
+        case .recordingMicOnly: return "Recording, microphone only"
+        case .summarizing: return "Writing the summary…"
+        case .finished: return "Finished: summary, to-dos, transcript"
+        case .summaryFailed: return "Summary failed"
+        case .settings: return "Settings › AI"
+        }
+    }
+}
+
+private struct DialKitView: View {
+    @State private var current: DialState?
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DSSpace.xxl) {
+                ForEach(["Talk to Otto", "Meeting notetaker", "Connection"], id: \.self) { group in
+                    VStack(alignment: .leading, spacing: DSSpace.xxs) {
+                        DSSectionLabel(text: group)
+                            .padding(.horizontal, DSSpace.m)
+                            .padding(.bottom, DSSpace.xs)
+                        ForEach(DialState.allCases.filter { $0.group == group }) { state in
+                            row(state)
+                        }
+                    }
+                }
+                PrimaryActionButton(title: "Reset everything", isProminent: false, isCompact: true) {
+                    current = nil
+                    DialStager.reset(collapse: true)
+                }
+                Text("Staged with sample data. Real actions (⏎ on proposals, Stop) run for real.")
+                    .font(DSType.caption)
+                    .foregroundStyle(palette.textTertiary)
+                    .padding(.horizontal, DSSpace.m)
+            }
+            .padding(DSSpace.xl)
+        }
+        .ottoSurface(.container)
+        .darkGroundSurface()
+        // The notch's own ground, so the panel reads like the notch it drives.
+        .background(Color.black)
+        .frame(minWidth: 280, minHeight: 300)
+    }
+
+    private func row(_ state: DialState) -> some View {
+        let isOn = current == state
+        return Button {
+            current = state
+            DialStager.stage(state)
+        } label: {
+            HStack(spacing: DSSpace.m) {
+                Circle().fill(isOn ? DSColor.recording : palette.hairline)
+                    .frame(width: DSSpace.s, height: DSSpace.s)
+                Text(state.title)
+                    .font(DSType.body)
+                    .foregroundStyle(isOn ? palette.textPrimary : palette.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DSSpace.m)
+            .frame(minHeight: DSSize.control)
+            .dsRowBackground(hover: false, focused: isOn)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Puts the app into each state with sample data.
+@MainActor
+enum DialStager {
+    static func stage(_ state: DialState) {
+        UserDefaults.standard.set(true, forKey: AIExperiment.key)
+        reset(collapse: false)
+        let notch = NotchController.shared
+        switch state {
+        case .micRest:
+            toBrowsing()
+            notch.triggerExpand()
+        case .listening:
+            toBrowsing()
+            notch.triggerExpand()
+            VoiceDictation.shared.stage(listening: true, transcript: "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna")
+        case .listeningError:
+            toBrowsing()
+            notch.triggerExpand()
+            VoiceDictation.shared.stage(listening: false, error: L10n.t("voice.err.permission"))
+        case .dictationNoAI:
+            toBrowsing()
+            notch.triggerExpand()
+            TodoStore.shared.draftTitle = "domani chiamare il dentista e comprare latte e uova"
+            TodoStore.shared.draftWantsFocus = true
+        case .sorting:
+            toBrowsing()
+            notch.triggerExpand()
+            AIProposals.shared.stage(.working)
+        case .proposals:
+            toBrowsing()
+            notch.triggerExpand()
+            AIProposals.shared.stage(.ready, items: sampleTodos(), excluded: 2)
+        case .sortFailed:
+            toBrowsing()
+            notch.triggerExpand()
+            AIProposals.shared.stage(.failed(String(format: L10n.t("ai.signInAgain"), "Claude Code")))
+        case .offer:
+            toBrowsing()
+            MeetingRecorder.shared.offer(CallDetector.Call(bundleID: "company.thebrowser.browser", appName: "Arc"))
+        case .recordingNote, .recordingMicOnly:
+            guard let note = openDemoMeeting(fresh: true) else { return }
+            MeetingRecorder.shared.stage(recording: note, live: sampleLive, hearsOthers: state == .recordingNote)
+        case .recordingClosed:
+            guard let note = openDemoMeeting(fresh: true) else { return }
+            MeetingRecorder.shared.stage(recording: note, live: sampleLive)
+            notch.forceCollapse()
+        case .summarizing:
+            guard let note = openDemoMeeting(fresh: true) else { return }
+            MeetingRecorder.shared.stageLastNote(note)
+            MeetingRecorder.shared.stage(recording: nil, summarizing: true)
+            MeetingRecorder.shared.stageLastNote(note)
+        case .finished:
+            guard let note = openDemoMeeting() else { return }
+            if NotesStore.shared.note(id: note)?.transcript == nil {
+                NotesStore.shared.appendTranscript(sampleTranscript, to: note, startedAt: Date().addingTimeInterval(-1800))
+            }
+            NotesStore.shared.prependDigest(sampleDigest, to: note)
+            AIProposals.shared.stage(.ready, items: sampleDigest.actions, meetingNote: note)
+        case .summaryFailed:
+            guard let note = openDemoMeeting(fresh: true) else { return }
+            MeetingRecorder.shared.stage(recording: nil, error: String(format: L10n.t("ai.failed"), "Claude Code"))
+            MeetingRecorder.shared.stageLastNote(note)
+        case .settings:
+            AppState.shared.pendingSettingsSection = .ai
+            SettingsWindowController.show()
+        }
+    }
+
+    static func reset(collapse: Bool) {
+        VoiceDictation.shared.stage(listening: false)
+        AIProposals.shared.stage(.idle, engine: nil)
+        MeetingRecorder.shared.stage(recording: nil)
+        MeetingRecorder.shared.stageLastNote(nil)
+        MeetingRecorder.shared.withdrawOffer()
+        if collapse { NotchController.shared.forceCollapse() }
+    }
+
+    private static func toBrowsing() {
+        if NotesStore.shared.openNoteID != nil { NotesStore.shared.closeNote() }
+        TodoStore.shared.setMode(.browsing)
+    }
+
+    /// One meeting note kept for the dial kit, opened in the notch.
+    /// `fresh`: the note as it is before a recording — no summary, no transcript.
+    private static func openDemoMeeting(fresh: Bool = false) -> UUID? {
+        let now = Date()
+        let title = "Dial kit · Lancio v2"
+        let meeting = DetectedMeeting(id: "dialkit-demo", title: title, start: now.addingTimeInterval(-1800),
+                                      end: now.addingTimeInterval(1800), attendees: ["Giulia", "Marco"],
+                                      organizer: nil, attendeeEmails: [], location: nil, videoURL: nil,
+                                      platform: "Google Meet", isAllDay: false, calendarLabel: "Dial kit")
+        if let existing = NotesStore.shared.notes.first(where: { $0.meetingContext?.title == title }) {
+            NotesStore.shared.open(existing.id)
+            TodoStore.shared.setMode(.calendar)
+        } else {
+            NotesStore.shared.openMeetingContext(meeting)
+        }
+        NotchController.shared.triggerExpand()
+        let id = NotesStore.shared.ensureMeetingNote()?.id
+        if fresh, let id { NotesStore.shared.clearMeetingAI(id) }
+        return id
+    }
+
+    private static func sampleTodos() -> [ProposedTodo] {
+        let store = TodoStore.shared
+        let sections = store.visibleCollections.filter { !$0.isSystemToday }
+        func section(_ index: Int) -> UUID? { sections.isEmpty ? nil : sections[index % sections.count].id }
+        let day = { (offset: Int) in Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: Date())) }
+        return [
+            ProposedTodo(title: "Chiamare il dentista", collectionID: section(1), dueDate: day(1), steps: []),
+            ProposedTodo(title: "Comprare latte e uova", collectionID: section(0), dueDate: nil, steps: []),
+            ProposedTodo(title: "Mandare le slide ad Anna", collectionID: section(2), dueDate: day(4),
+                         steps: ["Rivedere i numeri", "Esportare in PDF"]),
+            ProposedTodo(title: "Sistemare il rubinetto del bagno", collectionID: section(3), dueDate: nil, steps: []),
+        ]
+    }
+
+    private static let sampleLive = "[00:41] Altri: La pagina dei prezzi la finisce Giulia entro mercoledì.\n[00:52] Io: Ok, io preparo le slide per gli investitori."
+
+    private static let sampleTranscript = """
+    [00:05] Io: Allora, ripartiamo dal lancio della versione due. Siamo pronti per giovedì?
+    [00:12] Altri: Quasi, manca la pagina dei prezzi. Giulia la finisce entro mercoledì.
+    [00:25] Io: Ok, io preparo le slide per gli investitori e le mando a Marco venerdì.
+    [00:40] Altri: Decidiamo di rimandare la versione mobile a gennaio, non ce la facciamo.
+    [00:55] Io: D'accordo. Ricordami anche di prenotare la sala per la demo.
+    """
+
+    private static var sampleDigest: MeetingDigest {
+        let day = { (offset: Int) in Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: Date())) }
+        return MeetingDigest(
+            summary: "Il lancio della v2 resta fissato per giovedì: manca solo la pagina dei prezzi, che Giulia chiude entro mercoledì. La versione mobile slitta a gennaio.",
+            decisions: ["Rimandare la versione mobile a gennaio"],
+            actions: [
+                ProposedTodo(title: "Completare la pagina dei prezzi (Giulia)", collectionID: nil, dueDate: day(2), steps: [],
+                             quote: "Giulia la finisce entro mercoledì"),
+                ProposedTodo(title: "Preparare le slide per gli investitori e mandarle a Marco", collectionID: nil,
+                             dueDate: day(4), steps: [], quote: "io preparo le slide per gli investitori"),
+                ProposedTodo(title: "Prenotare la sala per la demo", collectionID: nil, dueDate: nil, steps: [],
+                             quote: "prenotare la sala per la demo"),
+            ])
+    }
+}
+#endif

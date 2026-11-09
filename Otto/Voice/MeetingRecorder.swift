@@ -251,4 +251,24 @@ final class MeetingRecorder: ObservableObject {
     nonisolated private static func changeHandler() -> @Sendable () -> Void {
         { Task { @MainActor in MeetingRecorder.shared.refreshLive() } }
     }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit's staged states (Otto/DialKit): the UI of a recording
+    /// without a microphone, a call or a model.
+    func stage(recording note: UUID?, live: String = "", hearsOthers: Bool = true,
+               summarizing: Bool = false, error: String? = nil) {
+        withAnimation(Motion.contentHug) {
+            noteID = note
+            startedAt = note == nil ? nil : Date().addingTimeInterval(-754)
+            liveText = live
+            self.hearsOthers = hearsOthers
+            isSummarizing = summarizing
+            self.error = error
+            if let note { lastNoteID = note }
+        }
+        NotchPresence.shared.recompute()
+    }
+
+    func stageLastNote(_ note: UUID?) { lastNoteID = note }
+    #endif
 }

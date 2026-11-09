@@ -163,6 +163,22 @@ final class AIProposals: ObservableObject {
         default: return String(format: L10n.t("ai.failed"), engine.name)
         }
     }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit's staged states (Otto/DialKit).
+    func stage(_ phase: Phase, items: [ProposedTodo] = [], excluded: Int? = nil,
+               meetingNote: UUID? = nil, engine: AIEngine? = .claude) {
+        work?.cancel()
+        self.engine = engine
+        meetingNoteID = meetingNote
+        focus = 0
+        self.excluded = excluded.flatMap { items.indices.contains($0) ? [items[$0].id] : nil } ?? []
+        withAnimation(Motion.contentHug) {
+            self.items = items
+            self.phase = phase
+        }
+    }
+    #endif
 }
 
 /// The proposals, under the first row (or in a meeting note): a header that
@@ -198,7 +214,7 @@ struct AIProposalsCard: View {
             switch proposals.phase {
             case .working:
                 ProgressView().controlSize(.small)
-                Text(String(format: L10n.t("ai.sorting"), proposals.engine?.name ?? ""))
+                Text(String(format: L10n.t("ai.sorting"), proposals.engine?.name ?? "AI"))
             case .failed(let message):
                 Text(message)
             default:

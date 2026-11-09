@@ -226,3 +226,17 @@ Nuove cartelle di funzione, da registrare in `docs/ARCHITECTURE.md`.
   - intents e telemetria: `Intents/TodoIntents.swift`, `Telemetry/Analytics.swift`;
   - config: `Config/Otto.entitlements`, `Config/Info.plist`, `Scripts/release.sh`;
   - documenti: `docs/ARCHITECTURE.md`, `docs/CONTEXT.md` (decision log e hardware), `docs/TELEMETRY.md`.
+
+
+## Dial kit — EXPERIMENT ONLY, never merged to main
+
+`Otto/DialKit/` is a floating panel (bottom-right, Debug and Otto Lab only) that
+stages every new AI screen with sample data: listening, proposals, the call
+offer, recording (note and closed notch), summary, failures, Settings › AI.
+
+When `ai-experiments` goes to main, leave out:
+- the folder `Otto/DialKit/`;
+- the `DialKit.shared.show()` block in `Otto/App/AppDelegate.swift`.
+
+The `stage…` / `clearMeetingAI` hooks in the models are `#if DEBUG || OTTO_LAB`
+and may stay or go; nothing else depends on the dial kit.

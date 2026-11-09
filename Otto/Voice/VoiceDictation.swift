@@ -112,6 +112,18 @@ final class VoiceDictation: ObservableObject {
         }
         return true
     }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit's staged states (Otto/DialKit).
+    func stage(listening: Bool, transcript: String = "", error: String? = nil) {
+        transcriber.stage(transcript: transcript, level: listening ? 0.55 : 0)
+        withAnimation(Motion.contentHug) {
+            isListening = listening
+            isFinishing = false
+            self.error = error
+        }
+    }
+    #endif
 }
 
 /// The mic in the first row's trailing slot, while the row is empty.

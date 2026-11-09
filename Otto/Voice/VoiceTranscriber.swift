@@ -285,4 +285,12 @@ final class VoiceTranscriber: ObservableObject {
         // Speech RMS sits well below 1.0 — scale into a usable 0…1 range.
         return CGFloat(min(1, max(0, rms * 12)))
     }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit's staged states (Otto/DialKit): text and level as if heard.
+    func stage(transcript: String, level: CGFloat) {
+        self.transcript = transcript
+        self.level = level
+    }
+    #endif
 }

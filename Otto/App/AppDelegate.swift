@@ -89,6 +89,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // AI powers: notice calls to offer the notetaker (it idles while the
         // experiment is off).
         CallDetector.shared.start()
+        #if DEBUG || OTTO_LAB
+        // EXPERIMENT ONLY — the AI dial kit; leave this line and Otto/DialKit
+        // out when the branch goes to main (docs/AI_PLAN.md).
+        DialKit.shared.show()
+        #endif
 
         #if DEBUG
         // Scriptable side door for agent/CI verification (see DebugDriver).

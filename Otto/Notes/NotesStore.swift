@@ -391,6 +391,16 @@ final class NotesStore: ObservableObject {
         MarkdownVault.shared.scheduleExport()
     }
 
+    #if DEBUG || OTTO_LAB
+    /// The dial kit (Otto/DialKit): a meeting note back to before recording.
+    func clearMeetingAI(_ id: UUID) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        notes[index].transcript = nil
+        notes[index].digest = nil
+        scheduleSave()
+    }
+    #endif
+
     /// The AI's summary and decisions, shown above the note's body.
     func prependDigest(_ digest: MeetingDigest, to id: UUID) {
         guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
