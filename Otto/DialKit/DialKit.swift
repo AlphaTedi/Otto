@@ -19,18 +19,31 @@ final class DialKit {
     private var panel: NSPanel?
 
     func show() {
+        // A beat after launch: ordered front while the app was still setting
+        // its activation policy, the panel was created but never shown.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.present() }
+        // And back in front whenever Otto comes forward.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { DialKit.shared.panel?.orderFrontRegardless() }
+        }
+    }
+
+    private func present() {
         guard panel == nil else { panel?.orderFrontRegardless(); return }
         let size = NSSize(width: 300, height: 560)
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
-                            styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel, .hudWindow],
+                            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView],
                             backing: .buffered, defer: false)
         panel.title = "Otto · AI dial kit"
-        panel.level = .floating
+        panel.titlebarAppearsTransparent = true
+        panel.level = .statusBar
         panel.isFloatingPanel = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isMovableByWindowBackground = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.contentView = NSHostingView(rootView: DialKitView())
         if let screen = NSScreen.main {
             let visible = screen.visibleFrame
