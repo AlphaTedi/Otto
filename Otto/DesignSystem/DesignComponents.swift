@@ -395,3 +395,38 @@ struct DSRecordingDot: View {
             .accessibilityLabel(L10n.t("meeting.recording"))
     }
 }
+
+// MARK: - Waveform
+
+/// "Your voice is being heard": the recent input levels as bars, newest on
+/// the right, filling the width it is given — the row while dictating.
+/// Silence draws as dots, the way a chat composer's recorder does.
+struct DSWaveform: View {
+    /// 0…1, oldest first.
+    let levels: [CGFloat]
+    var tint: Color? = nil
+    @Environment(\.dsPalette) private var palette
+
+    private static let barWidth: CGFloat = 3
+    private static let gap: CGFloat = DSSpace.xs
+
+    var body: some View {
+        GeometryReader { proxy in
+            let capacity = max(1, Int((proxy.size.width + Self.gap) / (Self.barWidth + Self.gap)))
+            let recent = Array(levels.suffix(capacity))
+            let padded = Array(repeating: CGFloat(0), count: max(0, capacity - recent.count)) + recent
+            HStack(alignment: .center, spacing: Self.gap) {
+                ForEach(padded.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(tint ?? palette.textSecondary)
+                        .frame(width: Self.barWidth,
+                               height: max(Self.barWidth, proxy.size.height * min(1, padded[index] * 1.6)))
+                        .opacity(padded[index] < 0.04 ? 0.45 : 1)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+        }
+        .animation(Motion.press, value: levels.count)
+        .accessibilityLabel(L10n.t("voice.listening"))
+    }
+}

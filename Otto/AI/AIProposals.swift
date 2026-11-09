@@ -18,6 +18,8 @@ final class AIProposals: ObservableObject {
     @Published private(set) var items: [ProposedTodo] = []
     @Published private(set) var excluded: Set<UUID> = []
     @Published var focus = 0
+    /// The keyboard is in the suggestions (↓ from the row), not in the row.
+    @Published var inList = false
     private(set) var engine: AIEngine?
     /// Set when the proposals are a meeting's action items: they are created
     /// as that note's tasks, linked to the phrase they came from.
@@ -27,33 +29,45 @@ final class AIProposals: ObservableObject {
     var isActive: Bool { phase != .idle }
     var includedCount: Int { items.filter { !excluded.contains($0.id) }.count }
 
-    /// False when there is nothing to sort or no engine: the caller files
-    /// the text as one to-do instead.
+    /// False when there is nothing to sort or nothing to sort with: the
+    /// caller files the text as one to-do instead. Apple's on-device model
+    /// first when the Mac has it (a second or two), the user's engine
+    /// otherwise or when it fails.
     @discardableResult
     func start(text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let engine = AIConnection.shared.activeEngine else { return false }
+        let engine = AIConnection.shared.activeEngine
+        let onDevice = AIExperiment.isOn && OnDeviceTodos.isAvailable
+        guard !text.isEmpty, onDevice || engine != nil else { return false }
         let store = TodoStore.shared
         let sections = store.visibleCollections.filter { !$0.isSystemToday }
             .map { AITasks.Section(id: $0.id, name: $0.name) }
         self.engine = engine
+        meetingNoteID = nil
         items = []
         excluded = []
         focus = 0
+        inList = false
         withAnimation(Motion.contentHug) { phase = .working }
         work?.cancel()
         work = Task { [weak self] in
-            do {
-                let todos = try await AITasks.extractTodos(from: text, sections: sections, engine: engine)
-                guard let self, !Task.isCancelled else { return }
-                withAnimation(Motion.contentHug) {
+            var todos: [ProposedTodo]?
+            var failure: Error?
+            if onDevice {
+                do { todos = try await OnDeviceTodos.extract(from: text, sections: sections) } catch { failure = error }
+            }
+            if todos == nil, let engine {
+                do { todos = try await AITasks.extractTodos(from: text, sections: sections, engine: engine) } catch { failure = error }
+            }
+            guard let self, !Task.isCancelled else { return }
+            withAnimation(Motion.contentHug) {
+                if let todos {
                     self.items = todos
                     self.phase = todos.isEmpty ? .failed(L10n.t("ai.nothingFound")) : .ready
+                } else {
+                    if (failure as? AIRunner.Failure) == .notSignedIn, let engine { AIConnection.shared.markSignedOut(engine) }
+                    self.phase = .failed(Self.message(for: failure ?? AIRunner.Failure.badOutput, engine: engine ?? .claude))
                 }
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                if case AIRunner.Failure.notSignedIn = error { AIConnection.shared.markSignedOut(engine) }
-                withAnimation(Motion.contentHug) { self.phase = .failed(Self.message(for: error, engine: engine)) }
             }
         }
         return true
@@ -88,6 +102,7 @@ final class AIProposals: ObservableObject {
         }
         if meetingNoteID == nil { TodoStore.shared.draftWantsFocus = true }
         meetingNoteID = nil
+        inList = false
     }
 
     /// ⏎: every proposal not left out becomes a to-do.
@@ -112,6 +127,7 @@ final class AIProposals: ObservableObject {
         }
         if meetingNoteID == nil { store.draftTitle = "" }
         meetingNoteID = nil
+        inList = false
         withAnimation(Motion.contentHug) {
             phase = .idle
             items = []
@@ -141,18 +157,52 @@ final class AIProposals: ObservableObject {
     }
 
     /// Asked first by the key router while proposals are up.
+    ///
+    /// Under the first row (Marcello, 2026-11-09) the row stays the person's:
+    /// typing edits it and ⏎ files it as one to-do. ⌘⏎ adds the suggestions
+    /// instead; ↓ steps into them (Space leaves one out, ←/→ moves it to
+    /// another section, ↑ from the first goes back to the row). A meeting's
+    /// proposals have no row: the keys are always theirs.
     func handleKey(keyCode: UInt16, cmd: Bool, option: Bool) -> Bool {
-        switch keyCode {
-        case 53: cancel()                                       // Esc
-        case 36, 76: if phase == .ready { confirm() } else if case .failed = phase { cancel() }
-        case 125: moveFocus(1)                                  // ↓
-        case 126: moveFocus(-1)                                 // ↑
-        case 49: toggleFocused()                                // Space
-        case 123: cycleSection(by: -1)                          // ←
-        case 124: cycleSection(by: 1)                           // →
-        default: return phase == .working                      // typing waits for the answer
+        let isReturn = keyCode == 36 || keyCode == 76
+        if meetingNoteID != nil || inList {
+            switch keyCode {
+            case 53:
+                if meetingNoteID != nil { cancel() } else { leaveList() }
+            case 36, 76: if phase == .ready { confirm() } else if case .failed = phase { cancel() }
+            case 125: moveFocus(1)
+            case 126:
+                if meetingNoteID == nil, focus == 0 { leaveList() } else { moveFocus(-1) }
+            case 49: toggleFocused()
+            case 123: cycleSection(by: -1)
+            case 124: cycleSection(by: 1)
+            default: return true
+            }
+            return true
         }
-        return true
+        switch phase {
+        case .ready:
+            if isReturn, cmd { confirm(); return true }
+            if keyCode == 125 {                                  // ↓ into the suggestions
+                inList = true
+                focus = 0
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                TodoStore.shared.blurDraft()
+                return true
+            }
+            if keyCode == 53 { cancel(); return true }
+            return false
+        case .working, .failed:
+            if keyCode == 53 { cancel(); return true }
+            return false
+        case .idle:
+            return false
+        }
+    }
+
+    private func leaveList() {
+        inList = false
+        TodoStore.shared.draftWantsFocus = true
     }
 
     private static func message(for error: Error, engine: AIEngine) -> String {
@@ -181,32 +231,93 @@ final class AIProposals: ObservableObject {
     #endif
 }
 
-/// The proposals, under the first row (or in a meeting note): a header that
-/// says who is sorting, then one row per to-do with its day and section.
-/// The opened to-do card's slab, the to-do rows' checkbox and type.
+/// The suggestions. Under the first row they share its box (`boxed`): the
+/// rows on the row's own column, then "⏎ keep as one" and "Add N to-dos ⌘⏎"
+/// — the two ways out (Marcello, 2026-11-09). In a meeting note they stand
+/// on the opened card's slab with a header.
 struct AIProposalsCard: View {
     /// The meeting note this card stands in, or nil under the first row.
     var meetingNote: UUID? = nil
+    /// Inside the first row's box: no slab and no header of its own.
+    var boxed = false
+    /// The rows' leading inset, so checkboxes line up with the row's box.
+    var rowInset: CGFloat = DSSpace.s
     @ObservedObject private var proposals = AIProposals.shared
     @ObservedObject private var store = TodoStore.shared
     @Environment(\.dsPalette) private var palette
     @Environment(\.ottoSurface) private var surface
 
     var body: some View {
-        // While sorting, the mic spins instead (VoiceMicButton): no card yet.
-        if proposals.isActive, proposals.phase != .working, proposals.meetingNoteID == meetingNote {
-            VStack(alignment: .leading, spacing: DSSpace.xxs) {
-                header
-                if proposals.phase == .ready {
-                    ForEach(Array(proposals.items.enumerated()), id: \.element.id) { index, item in
-                        row(item, index: index)
-                    }
+        if proposals.isActive, proposals.meetingNoteID == meetingNote {
+            if boxed {
+                boxedBody
+            } else {
+                VStack(alignment: .leading, spacing: DSSpace.xxs) {
+                    header
+                    if proposals.phase == .ready { rows }
                 }
+                .padding(DSSpace.m)
+                .dsRowBackground(hover: false, focused: false, expanded: true)
+                .transition(DSTransition.rise())
             }
-            .padding(DSSpace.m)
-            .dsRowBackground(hover: false, focused: false, expanded: true)
-            .transition(DSTransition.rise())
         }
+    }
+
+    @ViewBuilder
+    private var boxedBody: some View {
+        VStack(alignment: .leading, spacing: DSSpace.xxs) {
+            switch proposals.phase {
+            case .working:
+                HStack(spacing: DSSpace.m) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.t("ai.findingTodos"))
+                }
+                .font(DSType.meta)
+                .foregroundStyle(palette.textTertiary)
+                .padding(.leading, rowInset)
+                .frame(minHeight: DSSize.control)
+            case .failed(let message):
+                HStack(spacing: DSSpace.m) {
+                    Text(message)
+                    Spacer(minLength: DSSpace.m)
+                    KeyBadge(text: "esc", style: .hint)
+                }
+                .font(DSType.meta)
+                .foregroundStyle(palette.textSecondary)
+                .padding(.leading, rowInset)
+                .frame(minHeight: DSSize.control)
+            case .ready:
+                rows
+                footer
+            case .idle:
+                EmptyView()
+            }
+        }
+        .padding(.bottom, DSSpace.m)
+        .transition(DSTransition.fade)
+    }
+
+    private var rows: some View {
+        ForEach(Array(proposals.items.enumerated()), id: \.element.id) { index, item in
+            row(item, index: index)
+        }
+    }
+
+    /// The two ways out of the box.
+    private var footer: some View {
+        HStack(spacing: DSSpace.s) {
+            KeyBadge(text: "\u{23CE}", style: .hint)
+            Text(L10n.t("ai.keepAsOne")).font(DSType.meta).foregroundStyle(palette.textTertiary)
+            Spacer(minLength: DSSpace.m)
+            PrimaryActionButton(title: String(format: L10n.t("ai.addSuggestions"), proposals.includedCount),
+                                shortcutHint: "\u{2318}\u{23CE}", fillsWidth: false, isCompact: true) {
+                proposals.confirm()
+            }
+            .disabled(proposals.includedCount == 0)
+        }
+        .padding(.leading, rowInset)
+        .padding(.trailing, DSSpace.m)
+        .padding(.top, DSSpace.s)
     }
 
     @ViewBuilder
@@ -236,11 +347,11 @@ struct AIProposalsCard: View {
         let included = !proposals.excluded.contains(item.id)
         let section = (item.collectionID ?? proposals.fallbackCollectionID).flatMap(store.collection(id:))
         let tint = section?.color ?? palette.glyph
+        let focused = proposals.focus == index && (proposals.inList || proposals.meetingNoteID != nil)
         return HStack(spacing: DSSpace.xl) {
             DSCheckbox(size: .row, isChecked: included, tint: tint)
             Text(item.title)
                 .font(DSType.rowTitle(surface))
-                .strikethrough(!included)
                 .foregroundStyle(included ? palette.textPrimary : palette.textDone)
                 .lineLimit(1)
             if !item.steps.isEmpty {
@@ -258,9 +369,10 @@ struct AIProposalsCard: View {
                 .foregroundStyle(palette.textSecondary)
             }
         }
-        .padding(.horizontal, DSSpace.s)
+        .padding(.leading, boxed ? rowInset : DSSpace.s)
+        .padding(.trailing, boxed ? DSSpace.m : DSSpace.s)
         .frame(minHeight: DSSize.control + DSSpace.xs)
-        .dsRowBackground(hover: false, focused: proposals.focus == index)
+        .dsRowBackground(hover: false, focused: focused)
         .contentShape(Rectangle())
         .onTapGesture {
             proposals.focus = index

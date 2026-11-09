@@ -112,12 +112,12 @@ enum DialState: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .micRest: return "First row with the mic"
-        case .listening: return "Listening: words fill the row"
-        case .finishing: return "Stopped: final words (mic spins)"
+        case .listening: return "Recording: ✕, waveform, ■"
+        case .finishing: return "Stopped: transcribing…"
         case .listeningError: return "Listening failed (permission)"
         case .dictationNoAI: return "No AI: words land in the row"
-        case .sorting: return "Sorting into to-dos (mic spins)"
-        case .proposals: return "Proposals ready (one left out)"
+        case .sorting: return "Text in the row, finding to-dos…"
+        case .proposals: return "Row + suggestions in one box"
         case .sortFailed: return "Sorting failed (sign in again)"
         case .offer: return "Call detected: the offer"
         case .recordingNote: return "Recording, in the meeting note"
@@ -208,11 +208,11 @@ enum DialStager {
         case .listening:
             toBrowsing()
             notch.triggerExpand()
-            VoiceDictation.shared.stage(listening: true, transcript: "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna")
+            VoiceDictation.shared.stage(listening: true)
         case .finishing:
             toBrowsing()
             notch.triggerExpand()
-            VoiceDictation.shared.stage(listening: false, transcript: "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna", finishing: true)
+            VoiceDictation.shared.stage(listening: false, finishing: true)
         case .listeningError:
             toBrowsing()
             notch.triggerExpand()
@@ -234,6 +234,9 @@ enum DialStager {
             toBrowsing()
             notch.triggerExpand()
             AIProposals.shared.stage(.ready, items: sampleTodos(), excluded: 2)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                TodoStore.shared.draftTitle = "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna"
+            }
         case .sortFailed:
             toBrowsing()
             notch.triggerExpand()

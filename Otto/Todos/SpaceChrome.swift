@@ -67,6 +67,8 @@ struct CaptureHeader<Field: View>: View {
     /// A control that belongs to the space (the Notes · Meetings dropdown),
     /// trailing the field.
     var accessory: AnyView? = nil
+    /// In place of the space dot (the dictation's ✕).
+    var leading: AnyView? = nil
     /// Images waiting in the field, drawn as chips after the text.
     var attachments: [String] = []
     var onRemoveAttachment: ((String) -> Void)? = nil
@@ -78,7 +80,7 @@ struct CaptureHeader<Field: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: SpaceChrome.slotGap) {
-            SpaceDot(tint: tint, action: onDot)
+            if let leading { leading } else { SpaceDot(tint: tint, action: onDot) }
             ZStack(alignment: .leading) {
                 if showsPlaceholder {
                     Text(placeholder)
@@ -326,15 +328,19 @@ struct TodoCaptureHeader: View {
     var body: some View {
         CaptureHeader(
             tint: store.draftSpaceTint,
-            placeholder: listeningPlaceholder() ?? L10n.t("capture.placeholder"),
-            showsPlaceholder: store.draftTitle.isEmpty,
-            // Listening or sorting: the mic holds the row's one action.
-            isTyping: isTyping && !dictation.isListening && proposals.phase != .working,
+            placeholder: L10n.t("capture.placeholder"),
+            showsPlaceholder: store.draftTitle.isEmpty && !dictation.isRecording,
+            // Recording: ■ is the row's one action.
+            isTyping: isTyping && !dictation.isRecording,
             saveLabel: L10n.t("capture.save"),
             onSave: { store.commitDraft() },
             onDot: { store.cycleCollection() },
-            accessory: VoiceDictation.isAvailable ? AnyView(VoiceMicButton()) : nil
+            accessory: VoiceDictation.isAvailable ? AnyView(VoiceMicButton()) : nil,
+            leading: dictation.isRecording ? AnyView(VoiceCancelButton()) : nil
         ) {
+            if dictation.isRecording {
+                VoiceRecorderStrip()
+            } else {
             HighlightingTitleField(
                 text: $store.draftTitle,
                 highlightRange: parsed?.nsRange,
@@ -354,6 +360,7 @@ struct TodoCaptureHeader: View {
                 Color.clear.preference(key: CaptureFieldWidthKey.self, value: proxy.size.width)
             })
             .onPreferenceChange(CaptureFieldWidthKey.self) { fieldWidth = $0 }
+            }
         }
         // The resolved date is no longer written under the field: it follows
         // the caret in grey, with the rest of the word (DateCompletion).

@@ -1435,4 +1435,17 @@ notes and an editor with no top bar.
   are no longer dropped — the first version swallowed them, so a failing
   recognizer left the row empty with no reason; they now show under the row
   and log to com.notchsnap.app/voice (buffers, results, errors).
+- Same day, third version of dictation (Marcello: Italian not understood,
+  English patchy, Stop slow). Nothing is transcribed live any more: the row
+  becomes a recorder (✕ discard · DSWaveform · ■ stop) and the recording is
+  transcribed whole on Stop with macOS 26's SpeechAnalyzer, every candidate
+  language in parallel (0.2–0.7 s a sentence, far more accurate than live
+  SFSpeech; older macOS falls back to SFSpeech on the file). One real cause
+  of the bad Italian: the Mac's second language is "it-NL", a region with no
+  speech model, so Italian was never tried — each language now maps to its
+  closest model (it-IT). Stop puts the text in the row at once; suggestions
+  come after, Apple's on-device model first (1.3 s warm, prewarmed while
+  talking) and the user's CLI only as fallback (6–10 s). Row and suggestions
+  share one box: ⏎ keeps the row as one to-do, ⌘⏎ (or "Add N to-dos") adds
+  the ticked suggestions and clears the row, ↓ steps into them.
 

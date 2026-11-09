@@ -1,35 +1,33 @@
-import Combine
 import SwiftUI
 
 // MARK: - Talk to Otto (AI powers, phase 2)
 //
-// The mic in the first row, or ⇧⌘V: Otto listens and writes what it hears
-// straight into the row, where the person expected to type — one line that
-// scrolls to keep the latest words in view (Marcello, 2026-11-09: no box).
-// ⏎ (or the mic again) ends it: the mic turns into a spinner while the final
-// words land, and, with the user's AI connected, while they are sorted into
-// proposals (AIProposals). Without AI they simply stay in the row. Esc puts
-// the row back as it was. Speech is always transcribed on this Mac.
+// The mic at the first row's right, or ⇧⌘V. While the person speaks the row
+// becomes a recorder (Marcello, 2026-11-09, after the chat composers): ✕ on
+// the left discards, the waveform shows the voice is heard, ■ on the right
+// stops. Nothing is transcribed live. Stop transcribes the whole recording on
+// this Mac (VoiceTranscriber, SpeechFile) — well under a second — and puts the
+// text in the row at once, ready for ⏎. With AI on, suggested to-dos follow
+// under it in the same box (AIProposals), without holding the row up.
 
 @MainActor
 final class VoiceDictation: ObservableObject {
     static let shared = VoiceDictation()
 
     @Published private(set) var isListening = false
-    /// Between ⏎ and the recognizer's final words.
+    /// Between Stop and the text landing in the row.
     @Published private(set) var isFinishing = false
     @Published private(set) var error: String?
     let transcriber = VoiceTranscriber()
-    private var started = Date()
     /// What the row held before listening; the words heard follow it.
     private var prefix = ""
-    private var feed: AnyCancellable?
-    private var failureWatch: AnyCancellable?
 
     /// The mic only shows while the experiment is on.
     static var isAvailable: Bool { AIExperiment.isOn }
 
-    var isActive: Bool { isListening || isFinishing || error != nil }
+    /// The row is a recorder (waveform, ✕, ■) rather than a field.
+    var isRecording: Bool { isListening || isFinishing }
+    var isActive: Bool { isRecording || error != nil }
 
     func toggle() {
         if isListening { finish() } else { start() }
@@ -39,28 +37,10 @@ final class VoiceDictation: ObservableObject {
         guard !isListening else { return }
         AIProposals.shared.cancel()
         error = nil
-        withAnimation(Motion.contentHug) { isListening = true }
-        started = Date()
         prefix = TodoStore.shared.draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        TodoStore.shared.draftWantsFocus = true
-        // Word by word into the row.
-        feed = transcriber.$transcript.dropFirst().sink { [weak self] heard in
-            guard let self, self.isListening else { return }
-            TodoStore.shared.draftTitle = self.compose(heard)
-        }
-        // Recognition failing outright is said, not swallowed.
-        failureWatch = transcriber.$failure.compactMap { $0 }.sink { [weak self] message in
-            guard let self, self.isListening else { return }
-            self.transcriber.stop()
-            self.feed = nil
-            TodoStore.shared.draftTitle = self.prefix
-            withAnimation(Motion.contentHug) {
-                self.isListening = false
-                self.isFinishing = false
-                self.error = message
-            }
-        }
+        withAnimation(Motion.contentHug) { isListening = true }
         NotchController.shared.focusPanel()
+        if AIExperiment.isOn { OnDeviceTodos.prewarm() }
         Task {
             do {
                 try await transcriber.start()
@@ -74,47 +54,35 @@ final class VoiceDictation: ObservableObject {
         }
     }
 
-    /// ⏎: stop, wait for the final words, and hand them on.
+    /// ■ or ⏎: stop, transcribe, put the words in the row.
     func finish() {
         guard isListening, !isFinishing else { return }
-        isFinishing = true
+        withAnimation(Motion.appear) { isFinishing = true }
         Task {
             let heard = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
-            feed = nil
-            // The final words replace the provisional ones in the row.
-            let row = compose(heard)
+            let row = heard.isEmpty ? prefix : (prefix.isEmpty ? heard : prefix + " " + heard)
             TodoStore.shared.draftTitle = row
+            TodoStore.shared.draftWantsFocus = true
             withAnimation(Motion.contentHug) {
                 isListening = false
                 isFinishing = false
+                if heard.isEmpty { error = transcriber.failure ?? L10n.t("voice.err.nothingHeard") }
             }
-            hand(row, heard: heard)
+            // With AI on, suggestions follow in the background; the row is
+            // already the person's to edit or file with ⏎.
+            if !heard.isEmpty { AIProposals.shared.start(text: row) }
         }
     }
 
-    private func compose(_ heard: String) -> String {
-        heard.isEmpty ? prefix : (prefix.isEmpty ? heard : prefix + " " + heard)
-    }
-
-    /// The words are in the row; with AI on they go on to be sorted.
-    private func hand(_ row: String, heard: String) {
-        TodoStore.shared.draftWantsFocus = true
-        guard !heard.isEmpty else { return }
-        AIProposals.shared.start(text: row)     // no AI: they simply stay in the row
-    }
-
-    /// Esc: nothing heard is kept.
+    /// ✕ or Esc: nothing heard is kept.
     func cancel() {
-        if isListening {
-            transcriber.stop()
-            feed = nil
-            TodoStore.shared.draftTitle = prefix    // the row as it was
-        }
+        if isListening { transcriber.stop() }
         withAnimation(Motion.contentHug) {
             isListening = false
             isFinishing = false
             error = nil
         }
+        TodoStore.shared.draftTitle = prefix
         TodoStore.shared.draftWantsFocus = true
     }
 
@@ -122,7 +90,7 @@ final class VoiceDictation: ObservableObject {
         switch keyCode {
         case 53: cancel()
         case 36, 76: if isListening { finish() } else if !isFinishing { cancel() }
-        default: return isListening        // the words are spoken, not typed
+        default: return isRecording        // the words are spoken, not typed
         }
         return true
     }
@@ -131,7 +99,7 @@ final class VoiceDictation: ObservableObject {
     /// The dial kit's staged states (Otto/DialKit).
     func stage(listening: Bool, transcript: String = "", error: String? = nil, finishing: Bool = false) {
         transcriber.stage(transcript: transcript, level: listening ? 0.55 : 0)
-        if listening || finishing { TodoStore.shared.draftTitle = transcript }
+        if !listening && !finishing && !transcript.isEmpty { TodoStore.shared.draftTitle = transcript }
         withAnimation(Motion.contentHug) {
             isListening = listening || finishing
             isFinishing = finishing
@@ -141,28 +109,60 @@ final class VoiceDictation: ObservableObject {
     #endif
 }
 
-/// The mic at the first row's right: a mic, a red stop square while
-/// listening, and a spinner while the final words land and are sorted.
+/// ✕ at the row's left while recording: discard.
+struct VoiceCancelButton: View {
+    var body: some View {
+        Button { VoiceDictation.shared.cancel() } label: {
+            OttoIcon("xmark", pointSize: 12)
+        }
+        .buttonStyle(DSIconButtonStyle(variant: .filled, size: DSSize.iconSmall))
+        .ottoTooltip(L10n.t("voice.cancel"), shortcut: "esc")
+        .accessibilityLabel(L10n.t("voice.cancel"))
+    }
+}
+
+/// The row's middle while recording: the waveform, then a moment of
+/// "Transcribing…" after Stop.
+struct VoiceRecorderStrip: View {
+    @ObservedObject private var dictation = VoiceDictation.shared
+    @ObservedObject private var transcriber = VoiceDictation.shared.transcriber
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if dictation.isFinishing {
+                HStack(spacing: DSSpace.m) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.t("voice.transcribing"))
+                }
+                .font(DSType.body)
+                .foregroundStyle(palette.textSecondary)
+                .transition(DSTransition.fade)
+            } else {
+                DSWaveform(levels: transcriber.levels)
+                    .transition(DSTransition.fade)
+            }
+        }
+        .frame(height: DSSpace.section)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(Motion.appear, value: dictation.isFinishing)
+    }
+}
+
+/// The mic at the first row's right: a mic, then ■ while recording.
 struct VoiceMicButton: View {
     @ObservedObject private var dictation = VoiceDictation.shared
-    @ObservedObject private var proposals = AIProposals.shared
-
-    private var isBusy: Bool { dictation.isFinishing || proposals.phase == .working }
 
     var body: some View {
         Button { dictation.toggle() } label: {
-            if isBusy {
-                ProgressView().controlSize(.small)
-            } else {
-                OttoIcon(dictation.isListening ? "stop.fill" : "mic", pointSize: 13)
-            }
+            OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 13)
         }
         .buttonStyle(DSIconButtonStyle(shape: .squircle, size: DSSize.iconSmall,
-                                       isActive: dictation.isListening && !isBusy, activeTint: DSColor.recording))
-        .disabled(isBusy)
-        .animation(Motion.appear, value: isBusy)
-        .ottoTooltip(L10n.t("voice.mic"), shortcut: "\u{21E7}\u{2318}V")
-        .accessibilityLabel(L10n.t("voice.mic"))
+                                       isActive: dictation.isRecording, activeTint: DSColor.recording))
+        .disabled(dictation.isFinishing)
+        .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
+                     shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")
+        .accessibilityLabel(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"))
     }
 }
 
@@ -172,7 +172,7 @@ struct VoiceListeningCard: View {
     @Environment(\.dsPalette) private var palette
 
     var body: some View {
-        if let error = dictation.error, !dictation.isListening {
+        if let error = dictation.error, !dictation.isRecording {
             HStack(spacing: DSSpace.m) {
                 Text(error)
                 Spacer(minLength: DSSpace.m)
@@ -188,25 +188,46 @@ struct VoiceListeningCard: View {
     }
 }
 
-/// The row's placeholder while listening and nothing is heard yet. The
-/// language is found by itself (VoiceTranscriber), so it is not shown.
-@MainActor
-func listeningPlaceholder() -> String? {
-    VoiceDictation.shared.isListening ? L10n.t("voice.listening") : nil
-}
-
 /// "Italiano", "English" — each language in its own words.
 func languageName(_ locale: Locale) -> String {
     let code = locale.language.languageCode?.identifier ?? locale.identifier
     return (locale.localizedString(forLanguageCode: code) ?? code).capitalized(with: locale)
 }
 
-/// Everything AI hangs under the first row: listening, then proposals.
+/// Everything AI hangs under the first row: a dictation error, then the
+/// suggestions — inside the row's box when `boxed`.
 struct AIDraftExtras: View {
+    var boxed = false
+    var rowInset: CGFloat = DSSpace.s
+
     var body: some View {
         VStack(spacing: DSSpace.s) {
             VoiceListeningCard()
-            AIProposalsCard()
+            AIProposalsCard(boxed: boxed, rowInset: rowInset)
         }
+    }
+}
+
+/// The first row's box (container): while suggestions are up, the row and
+/// they stand on one opened-card slab, like a composer with its replies.
+struct AIDraftBox: ViewModifier {
+    let inset: CGFloat
+    @ObservedObject private var proposals = AIProposals.shared
+    @Environment(\.dsPalette) private var palette
+
+    private var boxed: Bool { proposals.isActive && proposals.meetingNoteID == nil }
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if boxed {
+                    DSShape.squircle(DSRadius.row)
+                        .fill(palette.card)
+                        .overlay(DSShape.squircle(DSRadius.row).strokeBorder(palette.cardBorder, lineWidth: DSSize.hairline))
+                        .padding(.horizontal, inset)
+                        .transition(DSTransition.fade)
+                }
+            }
+            .animation(Motion.contentHug, value: boxed)
     }
 }

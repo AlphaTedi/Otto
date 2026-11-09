@@ -462,6 +462,8 @@ final class TodoStore: ObservableObject {
               addItem(title: title, collectionID: target,
                       dueDate: parsed?.date) != nil else { return false }
         Analytics.track(.todoCreated(.draft, hasDueDate: parsed?.date != nil))
+        // ⏎ kept the row as one to-do: its suggestions are done with.
+        if AIProposals.shared.isActive, AIProposals.shared.meetingNoteID == nil { AIProposals.shared.cancel() }
         draftTitle = ""
         // Re-assert rather than assume: the field reports its own focus, and
         // the list re-rendering underneath must not be able to take it.

@@ -71,6 +71,8 @@ private struct DSGallerySurface: View {
                     DSRecordingDot(breathes: true)
                     DSRecordingDot(size: DSSpace.s)
                     Text("12:34").font(DSType.meta).monospacedDigit().foregroundStyle(palette.textSecondary)
+                    DSWaveform(levels: (0..<40).map { CGFloat(abs(sin(Double($0) * 0.5))) * 0.6 })
+                        .frame(width: 160, height: DSSpace.xxl)
                 }
             }
 

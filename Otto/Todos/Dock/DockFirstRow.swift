@@ -175,11 +175,11 @@ struct DockTodoFirstRow: View {
 
     @ObservedObject private var dictation = VoiceDictation.shared
     @ObservedObject private var proposals = AIProposals.shared
-    /// Listening or sorting: the mic holds the row's one action until it is done.
-    private var voiceBusy: Bool { dictation.isListening || proposals.phase == .working }
+    /// Recording: ■ is the row's one action until the words land.
+    private var voiceBusy: Bool { dictation.isRecording }
 
     private var placeholder: String {
-        listeningPlaceholder() ?? String(format: L10n.t("dock.addTo"), store.draftDestination?.name ?? "")
+        String(format: L10n.t("dock.addTo"), store.draftDestination?.name ?? "")
     }
 
     var body: some View {
@@ -189,8 +189,17 @@ struct DockTodoFirstRow: View {
                                onTap: { store.draftWantsFocus = true },
                                onSave: { store.commitDraft() },
                                showsMic: VoiceDictation.isAvailable) {
-                DockFirstRowBox(tint: tint, isActive: store.draftFocused || hasText)
+                // Recording: ✕ discards where the box stood (Marcello,
+                // 2026-11-09, after the chat composers).
+                if voiceBusy {
+                    VoiceCancelButton()
+                } else {
+                    DockFirstRowBox(tint: tint, isActive: store.draftFocused || hasText)
+                }
             } field: {
+                if voiceBusy {
+                    VoiceRecorderStrip()
+                } else {
                 ZStack(alignment: .leading) {
                     if store.draftTitle.isEmpty { DockPlaceholder(text: placeholder) }
                     HighlightingTitleField(
@@ -207,6 +216,7 @@ struct DockTodoFirstRow: View {
                         allowsImages: true
                     )
                     .frame(height: fieldHeight)
+                }
                 }
             }
             // NL-3: the resolved date follows the caret in grey now

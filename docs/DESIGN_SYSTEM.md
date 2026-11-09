@@ -185,6 +185,7 @@ Rules:
 | A checkbox | `DSCheckbox(size: .row/.step/.archive, isChecked:, tint:)`. `dashed: true` for an empty slot. | DSCheckbox.swift |
 | A list row's hover/focus/opened slab | `.dsRowBackground(hover:focused:expanded:)` | Surface.swift |
 | A space tab | `SpacePill(title:fill:isActive:count:)` | DesignComponents.swift |
+| A voice being heard | `DSWaveform(levels:tint:)`: recent levels as bars, newest right | DesignComponents.swift |
 | "Otto is listening" | `DSRecordingDot(size:breathes:)`, red `DSColor.recording`; breathes on `Motion.breathe` | DesignComponents.swift |
 | A heading for a group | `DSSectionLabel(text:style: .caps / .quiet)` | DesignComponents.swift |
 | A text field | `.dsFieldWell()` plus your own padding | DesignComponents.swift |
