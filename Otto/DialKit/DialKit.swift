@@ -83,7 +83,7 @@ final class DialKit {
 
 /// The states, in the order a person meets them.
 enum DialState: String, CaseIterable, Identifiable {
-    case micRest, listening, listeningError, dictationNoAI, sorting, proposals, sortFailed
+    case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, summarizing, finished, summaryFailed
     case settings
 
@@ -91,7 +91,7 @@ enum DialState: String, CaseIterable, Identifiable {
 
     var group: String {
         switch self {
-        case .micRest, .listening, .listeningError, .dictationNoAI, .sorting, .proposals, .sortFailed:
+        case .micRest, .listening, .finishing, .listeningError, .dictationNoAI, .sorting, .proposals, .sortFailed:
             return "Talk to Otto"
         case .offer, .recordingNote, .recordingClosed, .recordingMicOnly, .summarizing, .finished, .summaryFailed:
             return "Meeting notetaker"
@@ -103,10 +103,11 @@ enum DialState: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .micRest: return "First row with the mic"
-        case .listening: return "Listening, words coming in"
+        case .listening: return "Listening: words fill the row"
+        case .finishing: return "Stopped: final words (mic spins)"
         case .listeningError: return "Listening failed (permission)"
         case .dictationNoAI: return "No AI: words land in the row"
-        case .sorting: return "Sorting with Claude…"
+        case .sorting: return "Sorting into to-dos (mic spins)"
         case .proposals: return "Proposals ready (one left out)"
         case .sortFailed: return "Sorting failed (sign in again)"
         case .offer: return "Call detected: the offer"
@@ -186,6 +187,11 @@ enum DialStager {
         UserDefaults.standard.set(true, forKey: AIExperiment.key)
         reset(collapse: false)
         let notch = NotchController.shared
+        // Clearing the last state can let the notch's auto-close slip in
+        // after the new one opened it: ask again a beat later.
+        if state != .recordingClosed && state != .settings {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
+        }
         switch state {
         case .micRest:
             toBrowsing()
@@ -194,6 +200,10 @@ enum DialStager {
             toBrowsing()
             notch.triggerExpand()
             VoiceDictation.shared.stage(listening: true, transcript: "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna")
+        case .finishing:
+            toBrowsing()
+            notch.triggerExpand()
+            VoiceDictation.shared.stage(listening: false, transcript: "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna", finishing: true)
         case .listeningError:
             toBrowsing()
             notch.triggerExpand()
@@ -207,6 +217,10 @@ enum DialStager {
             toBrowsing()
             notch.triggerExpand()
             AIProposals.shared.stage(.working)
+            // After the row has settled from the previous state.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                TodoStore.shared.draftTitle = "Allora, domani devo chiamare il dentista, poi comprare latte e uova, e venerdì mandare le slide ad Anna"
+            }
         case .proposals:
             toBrowsing()
             notch.triggerExpand()
@@ -249,6 +263,7 @@ enum DialStager {
 
     static func reset(collapse: Bool) {
         VoiceDictation.shared.stage(listening: false)
+        TodoStore.shared.draftTitle = ""
         AIProposals.shared.stage(.idle, engine: nil)
         MeetingRecorder.shared.stage(recording: nil)
         MeetingRecorder.shared.stageLastNote(nil)

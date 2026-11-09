@@ -307,6 +307,8 @@ private struct CaptureFieldWidthKey: PreferenceKey {
 /// only the chrome is U5's.
 struct TodoCaptureHeader: View {
     @ObservedObject private var store = TodoStore.shared
+    @ObservedObject private var dictation = VoiceDictation.shared
+    @ObservedObject private var proposals = AIProposals.shared
     @State private var fieldWidth: CGFloat = 0
 
     private var parsed: NLDateMatch? { NLDateParser.parse(store.draftTitle) }
@@ -324,9 +326,10 @@ struct TodoCaptureHeader: View {
     var body: some View {
         CaptureHeader(
             tint: store.draftSpaceTint,
-            placeholder: L10n.t("capture.placeholder"),
+            placeholder: listeningPlaceholder() ?? L10n.t("capture.placeholder"),
             showsPlaceholder: store.draftTitle.isEmpty,
-            isTyping: isTyping,
+            // Listening or sorting: the mic holds the row's one action.
+            isTyping: isTyping && !dictation.isListening && proposals.phase != .working,
             saveLabel: L10n.t("capture.save"),
             onSave: { store.commitDraft() },
             onDot: { store.cycleCollection() },

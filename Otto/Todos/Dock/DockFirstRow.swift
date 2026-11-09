@@ -173,14 +173,19 @@ struct DockTodoFirstRow: View {
     /// 2026-10-20: wrapping to a second line pushed the list down).
     private var fieldHeight: CGFloat { HighlightingTitleField.lineHeight(Self.fontSize) }
 
+    @ObservedObject private var dictation = VoiceDictation.shared
+    @ObservedObject private var proposals = AIProposals.shared
+    /// Listening or sorting: the mic holds the row's one action until it is done.
+    private var voiceBusy: Bool { dictation.isListening || proposals.phase == .working }
+
     private var placeholder: String {
-        String(format: L10n.t("dock.addTo"), store.draftDestination?.name ?? "")
+        listeningPlaceholder() ?? String(format: L10n.t("dock.addTo"), store.draftDestination?.name ?? "")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             DockFirstRowChrome(isActive: store.draftFocused || hasText,
-                               canSave: hasText,
+                               canSave: hasText && !voiceBusy,
                                onTap: { store.draftWantsFocus = true },
                                onSave: { store.commitDraft() },
                                showsMic: VoiceDictation.isAvailable) {

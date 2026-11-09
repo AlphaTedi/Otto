@@ -1419,4 +1419,11 @@ notes and an editor with no top bar.
   dot and the running time in the countdown's slots (NotchPresenceState
   .recording), over any countdown and whatever the presence setting says —
   Otto listening must never be invisible.
+- 2026-11-09: dictation writes straight into the first row (no listening
+  card): one line that keeps the latest words in view, the language in the
+  placeholder until words arrive. Stop turns the mic into a spinner while the
+  final words land and, with AI, while they are sorted — no "Sorting with…"
+  card; the proposals appear when ready. ↵ hides while the mic is busy, and
+  Esc puts the row back as it was. The listening card survives only for an
+  error (permission, no on-device model).
 

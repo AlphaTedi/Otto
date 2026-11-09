@@ -193,7 +193,8 @@ struct AIProposalsCard: View {
     @Environment(\.ottoSurface) private var surface
 
     var body: some View {
-        if proposals.isActive, proposals.meetingNoteID == meetingNote {
+        // While sorting, the mic spins instead (VoiceMicButton): no card yet.
+        if proposals.isActive, proposals.phase != .working, proposals.meetingNoteID == meetingNote {
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 header
                 if proposals.phase == .ready {
