@@ -96,7 +96,7 @@ struct NotchRootView: View {
                 Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
                 NotetakerOfferCard(call: call)
                     .padding(.horizontal, NotchContainerMetrics.contentInFrame)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, DSSpace.xl)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

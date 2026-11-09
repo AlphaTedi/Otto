@@ -157,6 +157,11 @@ enum DSColor {
     /// iOS's dark-mode systemRed, which reads on black and on glass alike.
     static let destructive = Color(hex: "#FF6961")
 
+    /// Otto is listening: a meeting or a dictation being recorded. Brighter
+    /// than `destructive`, because it must be seen at a glance from the
+    /// closed notch; never used for anything else.
+    static let recording = Color(hex: "#FF453A")
+
     // Primary action. The pair inverts together: a near-white button carries
     // near-black text in Dark, and the reverse in Light, so the button never
     // disappears into the panel behind it.

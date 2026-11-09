@@ -283,7 +283,7 @@ struct NotchPresenceView: View {
         case .resting:
             EmptyView()
         case .recording:
-            RecordingDot()
+            DSRecordingDot(breathes: true)
         case .countdown(let countdown):
             if let platform = countdown.platform, let brand = platform.brandName {
                 // The platform's own mark, the one the meeting card wears
@@ -313,7 +313,7 @@ struct NotchPresenceView: View {
         case .recording(let since):
             // The running time, in the countdown's place and type.
             Text(since, style: .timer)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .font(.system(size: 11, weight: .medium).monospacedDigit()) // ds-allow: the countdown's own type beside it
                 .foregroundStyle(DSColor.onNotchSurface)
                 .fixedSize()
                 .transition(.opacity)
@@ -338,25 +338,5 @@ struct NotchPresenceView: View {
             }
             .transition(.opacity)
         }
-    }
-}
-
-/// The closed notch's "recording" mark: a red dot that breathes, slowly
-/// enough to read as alive rather than as an alarm. Still under Reduce Motion.
-private struct RecordingDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dim = false
-
-    var body: some View {
-        Circle()
-            .fill(Color(hex: "#FF453A"))
-            .frame(width: 8, height: 8)
-            .shadow(color: Color(hex: "#FF453A").opacity(0.6), radius: 4)
-            .opacity(dim ? 0.45 : 1)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { dim = true }
-            }
-            .accessibilityLabel(L10n.t("meeting.recording"))
     }
 }

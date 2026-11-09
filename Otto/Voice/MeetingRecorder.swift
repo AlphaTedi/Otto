@@ -33,14 +33,14 @@ final class MeetingRecorder: ObservableObject {
 
     func offer(_ call: CallDetector.Call) {
         guard !isRecording, offer == nil else { return }
-        withAnimation(NotchAnimation.contentHug) { offer = call }
+        withAnimation(Motion.contentHug) { offer = call }
         AppState.shared.objectWillChange.send()     // the notch's height follows the offer
         NotchController.shared.presentMeetingAlert()
     }
 
     func withdrawOffer() {
         guard offer != nil else { return }
-        withAnimation(NotchAnimation.contentHug) { offer = nil }
+        withAnimation(Motion.contentHug) { offer = nil }
         AppState.shared.objectWillChange.send()
     }
 
@@ -53,7 +53,7 @@ final class MeetingRecorder: ObservableObject {
     /// meeting note of its own for this call; then record into it.
     func acceptOffer() {
         guard let call = offer else { return }
-        withAnimation(NotchAnimation.contentHug) { offer = nil }
+        withAnimation(Motion.contentHug) { offer = nil }
         AppState.shared.objectWillChange.send()
         recordCall(app: call.appName)
     }
@@ -150,7 +150,7 @@ final class MeetingRecorder: ObservableObject {
                     hearsOthers = true
                 }
             }
-            withAnimation(NotchAnimation.contentHug) {
+            withAnimation(Motion.contentHug) {
                 startedAt = origin
                 noteID = id
             }
@@ -167,7 +167,7 @@ final class MeetingRecorder: ObservableObject {
         mine?.stop()
         theirs?.stop()
         let started = startedAt ?? Date()
-        withAnimation(NotchAnimation.contentHug) {
+        withAnimation(Motion.contentHug) {
             noteID = nil
             startedAt = nil
         }

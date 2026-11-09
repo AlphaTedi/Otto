@@ -32,7 +32,7 @@ final class VoiceDictation: ObservableObject {
         guard !isListening else { return }
         AIProposals.shared.cancel()
         error = nil
-        withAnimation(NotchAnimation.contentHug) { isListening = true }
+        withAnimation(Motion.contentHug) { isListening = true }
         started = Date()
         NotchController.shared.focusPanel()
         Task {
@@ -40,7 +40,7 @@ final class VoiceDictation: ObservableObject {
                 try await transcriber.start()
             } catch {
                 transcriber.stop()
-                withAnimation(NotchAnimation.contentHug) {
+                withAnimation(Motion.contentHug) {
                     isListening = false
                     self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 }
@@ -54,7 +54,7 @@ final class VoiceDictation: ObservableObject {
         isFinishing = true
         Task {
             let text = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
-            withAnimation(NotchAnimation.contentHug) {
+            withAnimation(Motion.contentHug) {
                 isListening = false
                 isFinishing = false
             }
@@ -72,7 +72,7 @@ final class VoiceDictation: ObservableObject {
         transcriber.stop()
         Task {
             do { try await transcriber.start() } catch {
-                withAnimation(NotchAnimation.contentHug) {
+                withAnimation(Motion.contentHug) {
                     isListening = false
                     self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 }
@@ -95,7 +95,7 @@ final class VoiceDictation: ObservableObject {
     /// Esc: nothing heard is kept.
     func cancel() {
         if isListening { transcriber.stop() }
-        withAnimation(NotchAnimation.contentHug) {
+        withAnimation(Motion.contentHug) {
             isListening = false
             isFinishing = false
             error = nil
@@ -117,62 +117,60 @@ final class VoiceDictation: ObservableObject {
 /// The mic in the first row's trailing slot, while the row is empty.
 struct VoiceMicButton: View {
     @ObservedObject private var dictation = VoiceDictation.shared
-    @State private var hover = false
 
     var body: some View {
         Button { dictation.toggle() } label: {
             OttoIcon(dictation.isListening ? "stop.fill" : "mic", pointSize: 13)
-                .foregroundStyle(dictation.isListening ? Color.red : Color.secondary.opacity(hover ? 1 : 0.8))
-                .frame(width: 30, height: 26)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(hover ? 0.10 : 0.05)))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(L10n.t("voice.mic") + "  \u{21E7}\u{2318}V")
+        .buttonStyle(DSIconButtonStyle(shape: .squircle, size: DSSize.iconSmall,
+                                       isActive: dictation.isListening, activeTint: DSColor.recording))
+        .ottoTooltip(L10n.t("voice.mic"), shortcut: "\u{21E7}\u{2318}V")
         .accessibilityLabel(L10n.t("voice.mic"))
     }
 }
 
-/// Under the first row: what Otto is hearing, live.
+/// Under the first row: what Otto is hearing, live — on the opened card's slab.
 struct VoiceListeningCard: View {
     @ObservedObject private var dictation = VoiceDictation.shared
     @ObservedObject private var transcriber = VoiceDictation.shared.transcriber
+    @Environment(\.dsPalette) private var palette
 
     var body: some View {
         if dictation.isActive {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: DSSpace.s) {
+                HStack(spacing: DSSpace.m) {
                     if dictation.isListening {
                         LevelBars(level: transcriber.level)
                         Text(L10n.t("voice.listening"))
                         Text(languageName(transcriber.locale))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.primary.opacity(0.08)))
-                            .help(L10n.t("voice.switchLanguage"))
+                            .padding(.horizontal, DSSpace.s)
+                            .padding(.vertical, DSSpace.xxs)
+                            .background(DSShape.action.fill(palette.controlHover))
+                            .ottoTooltip(L10n.t("voice.switchLanguage"), shortcut: "\u{21E5}")
                     } else if let error = dictation.error {
                         Text(error)
                     }
-                    Spacer(minLength: 8)
-                    Text(dictation.isListening ? L10n.t("voice.keys") : "esc").foregroundStyle(.tertiary)
+                    Spacer(minLength: DSSpace.m)
+                    if dictation.isListening {
+                        KeyBadge(text: "\u{21E5}", style: .hint)
+                        KeyBadge(text: "\u{23CE}", style: .hint)
+                    }
+                    KeyBadge(text: "esc", style: .hint)
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(DSType.meta)
+                .foregroundStyle(palette.textSecondary)
                 if dictation.isListening {
                     Text(transcriber.transcript.isEmpty ? L10n.t("voice.speakNow") : transcriber.transcript)
-                        .font(.system(size: 14))
-                        .foregroundStyle(transcriber.transcript.isEmpty ? .tertiary : .primary)
+                        .font(DSType.body)
+                        .foregroundStyle(transcriber.transcript.isEmpty ? palette.placeholder : palette.textPrimary)
                         .lineLimit(4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-            .transition(.opacity.combined(with: .offset(y: -4)))
+            .padding(.horizontal, DSSpace.xl)
+            .padding(.vertical, DSSpace.l)
+            .dsRowBackground(hover: false, focused: false, expanded: true)
+            .transition(DSTransition.rise())
         }
     }
 }
@@ -183,25 +181,27 @@ func languageName(_ locale: Locale) -> String {
     return (locale.localizedString(forLanguageCode: code) ?? code).capitalized(with: locale)
 }
 
+/// The input level: four bars in the recording red.
 private struct LevelBars: View {
     let level: CGFloat
+    private static let weights: [CGFloat] = [0.6, 1, 0.8, 0.5]
+
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: DSSpace.xxs) {
             ForEach(0..<4, id: \.self) { index in
-                let weight: CGFloat = [0.6, 1, 0.8, 0.5][index]
-                Capsule().fill(Color.red.opacity(0.85))
-                    .frame(width: 3, height: 4 + 10 * min(1, level * weight * 1.4))
+                Capsule().fill(DSColor.recording)
+                    .frame(width: 3, height: DSSpace.xs + DSSpace.l * min(1, level * Self.weights[index] * 1.4)) // ds-allow: a meter bar's own width
             }
         }
-        .frame(height: 14)
-        .animation(.easeOut(duration: 0.08), value: level)
+        .frame(height: DSSpace.xl)
+        .animation(Motion.press, value: level)
     }
 }
 
 /// Everything AI hangs under the first row: listening, then proposals.
 struct AIDraftExtras: View {
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: DSSpace.s) {
             VoiceListeningCard()
             AIProposalsCard()
         }

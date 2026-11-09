@@ -371,3 +371,27 @@ enum DSEntityChip {
     /// monospaced while every other chip stays in the UI face.
     static func isMonospaced(_ kind: EntityKind) -> Bool { kind == .code }
 }
+
+// MARK: - Recording dot
+
+/// "Otto is listening": the red dot of a recording meeting or a dictation —
+/// in the closed notch, on the recording card, on the notetaker offer. It
+/// breathes (`Motion.breathe`) only where it must catch the eye.
+struct DSRecordingDot: View {
+    var size: CGFloat = DSSize.miniBox - 2
+    var breathes = false
+    @State private var dim = false
+
+    var body: some View {
+        Circle()
+            .fill(DSColor.recording)
+            .frame(width: size, height: size)
+            .shadow(color: DSColor.recording.opacity(breathes ? 0.6 : 0), radius: DSSpace.xs)
+            .opacity(dim ? 0.45 : 1)
+            .onAppear {
+                guard breathes, let breathe = Motion.breathe else { return }
+                withAnimation(breathe) { dim = true }
+            }
+            .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+}

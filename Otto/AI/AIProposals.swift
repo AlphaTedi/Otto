@@ -40,20 +40,20 @@ final class AIProposals: ObservableObject {
         items = []
         excluded = []
         focus = 0
-        withAnimation(NotchAnimation.contentHug) { phase = .working }
+        withAnimation(Motion.contentHug) { phase = .working }
         work?.cancel()
         work = Task { [weak self] in
             do {
                 let todos = try await AITasks.extractTodos(from: text, sections: sections, engine: engine)
                 guard let self, !Task.isCancelled else { return }
-                withAnimation(NotchAnimation.contentHug) {
+                withAnimation(Motion.contentHug) {
                     self.items = todos
                     self.phase = todos.isEmpty ? .failed(L10n.t("ai.nothingFound")) : .ready
                 }
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 if case AIRunner.Failure.notSignedIn = error { AIConnection.shared.markSignedOut(engine) }
-                withAnimation(NotchAnimation.contentHug) { self.phase = .failed(Self.message(for: error, engine: engine)) }
+                withAnimation(Motion.contentHug) { self.phase = .failed(Self.message(for: error, engine: engine)) }
             }
         }
         return true
@@ -66,7 +66,7 @@ final class AIProposals: ObservableObject {
         meetingNoteID = id
         excluded = []
         focus = 0
-        withAnimation(NotchAnimation.contentHug) {
+        withAnimation(Motion.contentHug) {
             items = todos
             phase = .ready
         }
@@ -82,7 +82,7 @@ final class AIProposals: ObservableObject {
     /// Esc: the proposals go, the text stays in the row to edit or file.
     func cancel() {
         work?.cancel()
-        withAnimation(NotchAnimation.contentHug) {
+        withAnimation(Motion.contentHug) {
             phase = .idle
             items = []
         }
@@ -112,7 +112,7 @@ final class AIProposals: ObservableObject {
         }
         if meetingNoteID == nil { store.draftTitle = "" }
         meetingNoteID = nil
-        withAnimation(NotchAnimation.contentHug) {
+        withAnimation(Motion.contentHug) {
             phase = .idle
             items = []
         }
@@ -165,17 +165,20 @@ final class AIProposals: ObservableObject {
     }
 }
 
-/// The proposals, under the first row: a header that says who is sorting,
-/// then one row per to-do with its day and section.
+/// The proposals, under the first row (or in a meeting note): a header that
+/// says who is sorting, then one row per to-do with its day and section.
+/// The opened to-do card's slab, the to-do rows' checkbox and type.
 struct AIProposalsCard: View {
     /// The meeting note this card stands in, or nil under the first row.
     var meetingNote: UUID? = nil
     @ObservedObject private var proposals = AIProposals.shared
     @ObservedObject private var store = TodoStore.shared
+    @Environment(\.dsPalette) private var palette
+    @Environment(\.ottoSurface) private var surface
 
     var body: some View {
         if proposals.isActive, proposals.meetingNoteID == meetingNote {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 header
                 if proposals.phase == .ready {
                     ForEach(Array(proposals.items.enumerated()), id: \.element.id) { index, item in
@@ -183,16 +186,15 @@ struct AIProposalsCard: View {
                     }
                 }
             }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-            .transition(.opacity.combined(with: .offset(y: -4)))
+            .padding(DSSpace.m)
+            .dsRowBackground(hover: false, focused: false, expanded: true)
+            .transition(DSTransition.rise())
         }
     }
 
     @ViewBuilder
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DSSpace.m) {
             switch proposals.phase {
             case .working:
                 ProgressView().controlSize(.small)
@@ -203,52 +205,50 @@ struct AIProposalsCard: View {
                 OttoIcon("sparkles", pointSize: 12)
                 Text(String(format: L10n.t("ai.proposals"), proposals.includedCount))
             }
-            Spacer(minLength: 8)
-            Text(proposals.phase == .ready ? L10n.t("ai.proposalKeys") : "esc")
-                .foregroundStyle(.tertiary)
+            Spacer(minLength: DSSpace.m)
+            if proposals.phase == .ready { KeyBadge(text: "\u{23CE}", style: .hint) }
+            KeyBadge(text: "esc", style: .hint)
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 6)
-        .frame(height: 26)
+        .font(DSType.meta)
+        .foregroundStyle(palette.textSecondary)
+        .padding(.horizontal, DSSpace.s)
+        .frame(minHeight: DSSize.control)
     }
 
     private func row(_ item: ProposedTodo, index: Int) -> some View {
         let included = !proposals.excluded.contains(item.id)
         let section = (item.collectionID ?? proposals.fallbackCollectionID).flatMap(store.collection(id:))
-        return HStack(spacing: 10) {
-            OttoIcon(included ? "checkmark.circle.fill" : "circle", pointSize: 13)
-                .foregroundStyle(included ? (section?.color ?? .accentColor) : Color.secondary)
+        let tint = section?.color ?? palette.glyph
+        return HStack(spacing: DSSpace.xl) {
+            DSCheckbox(size: .row, isChecked: included, tint: tint)
             Text(item.title)
-                .font(.system(size: 14))
+                .font(DSType.rowTitle(surface))
                 .strikethrough(!included)
-                .foregroundStyle(included ? .primary : .secondary)
+                .foregroundStyle(included ? palette.textPrimary : palette.textDone)
                 .lineLimit(1)
             if !item.steps.isEmpty {
-                Text("+\(item.steps.count)").font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text("+\(item.steps.count)").font(DSType.meta).foregroundStyle(palette.textTertiary)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DSSpace.m)
             if let due = item.dueDate {
-                Text(NLDateParser.token(for: due))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                Text(NLDateParser.token(for: due)).font(DSType.meta).foregroundStyle(palette.textSecondary)
             }
             if let section {
-                HStack(spacing: 5) {
-                    Circle().fill(section.color).frame(width: 7, height: 7)
-                    Text(section.name).font(.system(size: 12, weight: .medium))
+                HStack(spacing: DSSpace.s) {
+                    Circle().fill(section.color).frame(width: DSSpace.s, height: DSSpace.s)
+                    Text(section.name).font(DSType.meta)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
             }
         }
-        .padding(.horizontal, 6)
-        .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(proposals.focus == index ? Color.primary.opacity(0.07) : .clear))
+        .padding(.horizontal, DSSpace.s)
+        .frame(minHeight: DSSize.control + DSSpace.xs)
+        .dsRowBackground(hover: false, focused: proposals.focus == index)
         .contentShape(Rectangle())
         .onTapGesture {
             proposals.focus = index
             proposals.toggleFocused()
         }
+        .ottoTooltip(L10n.t("ai.proposalRowTip"), shortcut: "Space")
     }
 }

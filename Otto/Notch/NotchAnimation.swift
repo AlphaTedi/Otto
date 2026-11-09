@@ -140,6 +140,12 @@ enum Motion {
     /// Colour is not physical, so this is a curve, not a spring.
     static var tint: Animation       { isReduced ? fade : .easeInOut(duration: 0.2) }
 
+    /// Something alive and ongoing — the recording dot breathing. Nil under
+    /// Reduce Motion: the dot then simply stays lit.
+    static var breathe: Animation? {
+        isReduced ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: true)
+    }
+
     /// A menu or popover opening/closing in place.
     static var menu: Animation       { isReduced ? fade : .spring(response: 0.34, dampingFraction: 0.86) }
 }

@@ -88,6 +88,7 @@ All tokens live in `DesignTokens.swift` and `Surface.swift`.
 Some colours are fixed in both surfaces and are not roles:
 - `DSColor.primaryFill` / `primaryText` for the one filled button.
 - `DSColor.destructive`.
+- `DSColor.recording`: Otto is listening (a meeting or dictation), nothing else.
 - `DSColor.onAccentFill` for ink on a section-coloured fill.
 - `PanelMetrics.accent` (cyan) for active tools.
 - `SpaceTint` for section colours. Read it from the model and never hard-code it.
@@ -155,6 +156,7 @@ short fade under Reduce Motion.
 | `Motion.menu` | a menu or popover opening |
 | `Motion.complete` | ticking a to-do |
 | `Motion.contentHug` | panel height, row insert/remove: the hero spring |
+| `Motion.breathe` | something ongoing (the recording dot); nil under Reduce Motion |
 
 Transitions are `DSTransition.fade`, `.rise()`, `.pop()`, `.sectionSwap` and
 `.spaceSwap(reduceMotion:)`. The notch opening uses `.notchEntry(index:)`
@@ -183,6 +185,7 @@ Rules:
 | A checkbox | `DSCheckbox(size: .row/.step/.archive, isChecked:, tint:)`. `dashed: true` for an empty slot. | DSCheckbox.swift |
 | A list row's hover/focus/opened slab | `.dsRowBackground(hover:focused:expanded:)` | Surface.swift |
 | A space tab | `SpacePill(title:fill:isActive:count:)` | DesignComponents.swift |
+| "Otto is listening" | `DSRecordingDot(size:breathes:)`, red `DSColor.recording`; breathes on `Motion.breathe` | DesignComponents.swift |
 | A heading for a group | `DSSectionLabel(text:style: .caps / .quiet)` | DesignComponents.swift |
 | A text field | `.dsFieldWell()` plus your own padding | DesignComponents.swift |
 | A menu | rows of `DSMenuRow(...)` in a `VStack`, `.padding(OttoMenuStyle.padding)`, `.ottoMenuSurface()`, placed with `.menuAnchor` / `.anchoredMenu` | DSMenu.swift |

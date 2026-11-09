@@ -66,6 +66,14 @@ private struct DSGallerySurface: View {
                 }
             }
 
+            group("Recording") {
+                HStack(spacing: DSSpace.m) {
+                    DSRecordingDot(breathes: true)
+                    DSRecordingDot(size: DSSpace.s)
+                    Text("12:34").font(DSType.meta).monospacedDigit().foregroundStyle(palette.textSecondary)
+                }
+            }
+
             group("Keys") {
                 HStack(spacing: DSSpace.m) {
                     Keycap(text: "\u{2318}N")

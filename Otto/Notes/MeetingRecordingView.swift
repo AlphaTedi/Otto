@@ -6,8 +6,8 @@ import SwiftUI
 // lines heard; afterwards the AI's summary, the action items as proposals
 // (⏎ adds them as this meeting's tasks), and the transcript, folded.
 
-/// "Record" / "Stop", beside Previous and Link. R does the same from the
-/// controls (⌃⇥ to reach them).
+/// "Record" / "Stop", beside Previous and Link, in their type. R does the
+/// same from the controls (⌃⇥ to reach them).
 struct MeetingRecordButton: View {
     let note: QuickNote
     @ObservedObject private var recorder = MeetingRecorder.shared
@@ -15,17 +15,17 @@ struct MeetingRecordButton: View {
     var body: some View {
         if MeetingRecorder.isAvailable {
             let recording = recorder.noteID == note.id
+            let label = L10n.t(recording ? "meeting.stopRecording" : "meeting.record")
             Button {
                 MeetingRecorder.record(note)
             } label: {
-                HStack(spacing: 4) {
-                    Circle().fill(Color.red).frame(width: 6, height: 6)
-                        .opacity(recording ? 1 : 0.7)
-                    Text(L10n.t(recording ? "meeting.stopRecording" : "meeting.record"))
+                HStack(spacing: DSSpace.xs) {
+                    DSRecordingDot(size: DSSpace.s, breathes: recording)
+                    Text(label)
                 }
             }
             .disabled(recorder.isRecording && !recording)
-            .help(L10n.t(recording ? "meeting.stopRecording" : "meeting.record") + "  R")
+            .ottoTooltip(label, shortcut: "R")
         }
     }
 }
@@ -45,145 +45,137 @@ struct MeetingAIBlock: View {
     let note: QuickNote
     @ObservedObject private var recorder = MeetingRecorder.shared
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var proposals = AIProposals.shared
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
+    @Environment(\.dsPalette) private var palette
     @State private var showsTranscript = false
+
+    private var isLast: Bool { recorder.lastNoteID == note.id }
 
     var body: some View {
         let recording = recorder.noteID == note.id
         let hasContent = recording || note.digest != nil || note.transcript != nil
-            || (recorder.isSummarizing && recorder.lastNoteID == note.id)
-            || AIProposals.shared.meetingNoteID == note.id || (recorder.error != nil && recorder.lastNoteID == note.id)
+            || (recorder.isSummarizing && isLast) || proposals.meetingNoteID == note.id
+            || (recorder.error != nil && isLast)
         if hasContent {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: DSSpace.l) {
                 if recording { recordingCard }
-                if recorder.isSummarizing, recorder.lastNoteID == note.id {
-                    HStack(spacing: 8) {
+                if recorder.isSummarizing, isLast {
+                    HStack(spacing: DSSpace.m) {
                         ProgressView().controlSize(.small)
                         Text(String(format: L10n.t("meeting.summarizing"), connection.activeEngine?.name ?? ""))
                     }
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    .font(DSType.meta)
+                    .foregroundStyle(palette.textSecondary)
                 }
-                if let error = recorder.error, recorder.lastNoteID == note.id {
-                    Text(error).font(.system(size: 12)).foregroundStyle(.secondary)
+                if let error = recorder.error, isLast {
+                    Text(error).font(DSType.meta).foregroundStyle(palette.textSecondary)
                 }
                 if let digest = note.digest { digestView(digest) }
                 AIProposalsCard(meetingNote: note.id)
                 if let transcript = note.transcript, !recording { transcriptView(transcript) }
             }
-            .padding(.leading, notchLayout == .container ? 22 : SpaceChrome.textColumn)
-            .padding(.trailing, 22)
-            .padding(.top, 8)
+            // The meeting controls' own column, so the block lines up under them.
+            .padding(.leading, notchLayout == .container ? 22 : SpaceChrome.textColumn) // ds-allow: MeetingContextControls' column
+            .padding(.trailing, 22) // ds-allow: MeetingContextControls' column
+            .padding(.top, DSSpace.m)
         }
     }
 
     private var recordingCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Circle().fill(Color.red).frame(width: 8, height: 8)
+        VStack(alignment: .leading, spacing: DSSpace.s) {
+            HStack(spacing: DSSpace.m) {
+                DSRecordingDot(breathes: true)
                 if let started = recorder.startedAt {
-                    Text(started, style: .timer).monospacedDigit()
+                    Text(started, style: .timer).monospacedDigit().foregroundStyle(palette.textPrimary)
                 }
                 Text(L10n.t("meeting.recording"))
-                Spacer(minLength: 8)
+                Spacer(minLength: DSSpace.m)
                 if !recorder.hearsOthers {
-                    Text(L10n.t("meeting.micOnly")).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(L10n.t("meeting.micOnly")).foregroundStyle(palette.textTertiary).lineLimit(1)
                 }
+                KeyBadge(text: "R", style: .hint)
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary)
+            .font(DSType.meta)
+            .foregroundStyle(palette.textSecondary)
             if !recorder.liveText.isEmpty {
                 Text(recorder.liveText)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                    .font(DSType.step)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.red.opacity(0.08)))
+        .padding(DSSpace.l)
+        .dsRowBackground(hover: false, focused: false, expanded: true)
     }
 
     private func digestView(_ digest: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label { Text(L10n.t("meeting.summary")) } icon: { OttoIcon("sparkles", pointSize: 11) }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DSSpace.xs) {
+            HStack(spacing: DSSpace.xs) {
+                OttoIcon("sparkles", pointSize: 11)
+                DSSectionLabel(text: L10n.t("meeting.summary"), style: .quiet)
+            }
+            .foregroundStyle(palette.textSecondary)
             Text((try? AttributedString(markdown: digest, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                  ?? AttributedString(digest))
-                .font(.system(size: 13.5))
+                .font(DSType.body)
+                .foregroundStyle(palette.textPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func transcriptView(_ transcript: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DSSpace.s) {
             Button {
-                withAnimation(NotchAnimation.contentHug) { showsTranscript.toggle() }
+                withAnimation(Motion.contentHug) { showsTranscript.toggle() }
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: DSSpace.xs) {
                     OttoIcon(showsTranscript ? "chevron.down" : "chevron.right", pointSize: 10)
-                    Text(L10n.t("meeting.transcript"))
+                    DSSectionLabel(text: L10n.t("meeting.transcript"), style: .quiet)
                 }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
             }
             .buttonStyle(.plain)
             if showsTranscript {
                 ScrollView {
                     Text(transcript)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
+                        .font(DSType.step)
+                        .foregroundStyle(palette.textSecondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 180)
+                .frame(maxHeight: 180) // ds-allow: a folded transcript's cap, the list still scrolls
             }
         }
     }
 }
 
-/// The offer when a call starts: where the meeting card stands, in both
-/// layouts. ⏎ starts the notetaker, Esc says no.
+/// The offer when a call starts, in the notch (container) or where the
+/// meeting card stands (panels): the meeting card's type, its Join-style
+/// action pair. ⏎ starts the notetaker, Esc says no.
 struct NotetakerOfferCard: View {
     let call: CallDetector.Call
     @ObservedObject private var recorder = MeetingRecorder.shared
+    @Environment(\.dsPalette) private var palette
 
     var body: some View {
-        HStack(spacing: 12) {
-            OttoIcon("video.fill", pointSize: 14)
-                .foregroundStyle(Color(hex: "#F5C451"))
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: DSSpace.xl) {
+            DSRecordingDot(breathes: true)
+            VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 Text(L10n.t("meeting.offerTitle"))
-                    .font(.system(size: 14, weight: .semibold))
-                HStack(spacing: 5) {
-                    Circle().fill(Color.green).frame(width: 6, height: 6)
-                    Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                    .font(DSType.cardTitle)
+                    .foregroundStyle(palette.textPrimary)
+                Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
+                    .font(DSType.meta)
+                    .foregroundStyle(palette.textSecondary)
             }
-            Spacer(minLength: 12)
-            Button(L10n.t("meeting.notNow")) { recorder.declineOffer() }
-                .buttonStyle(.plain)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .help("esc")
-            Button { recorder.acceptOffer() } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(Color.red).frame(width: 7, height: 7)
-                    Text(L10n.t("meeting.startNotetaker"))
-                    Text("\u{23CE}").foregroundStyle(.secondary)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(Color.black)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(Capsule().fill(Color.white))
-            }
-            .buttonStyle(.plain)
+            Spacer(minLength: DSSpace.xl)
+            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "esc", isProminent: false,
+                                fillsWidth: false, isCompact: true) { recorder.declineOffer() }
+            PrimaryActionButton(title: L10n.t("meeting.startNotetaker"), shortcutHint: "\u{23CE}",
+                                fillsWidth: false, isCompact: true) { recorder.acceptOffer() }
         }
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
     }
 }
