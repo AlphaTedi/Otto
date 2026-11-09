@@ -28,6 +28,8 @@ final class CallDetector {
     private var heldSince: Date?
     private var silentSince: Date?
     private var offeredThisCall = false
+    /// The offer this detector made, so a call ending withdraws only its own.
+    private var madeOffer: Call?
 
     /// Apps whose microphone use means a call: bundle-id prefix (compared
     /// without case — Arc's own id is "company.thebrowser.Browser", its
@@ -79,6 +81,7 @@ final class CallDetector {
             if heldSince == nil { heldSince = now }
             if !offeredThisCall, let since = heldSince, now.timeIntervalSince(since) >= settle {
                 offeredThisCall = true
+                madeOffer = call
                 MeetingRecorder.shared.offer(call)
             }
         } else {
@@ -86,7 +89,8 @@ final class CallDetector {
             if silentSince == nil { silentSince = now }
             if let since = silentSince, now.timeIntervalSince(since) >= quiet { offeredThisCall = false }
             // The call ended before anyone answered the offer.
-            if MeetingRecorder.shared.offer != nil { MeetingRecorder.shared.declineOffer() }
+            if let made = madeOffer, MeetingRecorder.shared.offer == made { MeetingRecorder.shared.declineOffer() }
+            madeOffer = nil
         }
     }
 

@@ -63,7 +63,8 @@ struct MeetingAIBlock: View {
                 if recorder.isSummarizing, isLast {
                     HStack(spacing: DSSpace.m) {
                         ProgressView().controlSize(.small)
-                        Text(String(format: L10n.t("meeting.summarizing"), connection.activeEngine?.name ?? ""))
+                        Text(String(format: L10n.t("meeting.summarizing"),
+                                    (connection.activeEngine ?? connection.chosen)?.name ?? "AI"))
                     }
                     .font(DSType.meta)
                     .foregroundStyle(palette.textSecondary)
@@ -172,7 +173,7 @@ struct NotetakerOfferCard: View {
                     .foregroundStyle(palette.textSecondary)
             }
             Spacer(minLength: DSSpace.xl)
-            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "esc", isProminent: false,
+            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "\u{238B}", isProminent: false,
                                 fillsWidth: false, isCompact: true) { recorder.declineOffer() }
             PrimaryActionButton(title: L10n.t("meeting.startNotetaker"), shortcutHint: "\u{23CE}",
                                 fillsWidth: false, isCompact: true) { recorder.acceptOffer() }
