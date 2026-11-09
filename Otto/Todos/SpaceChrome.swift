@@ -94,17 +94,19 @@ struct CaptureHeader<Field: View>: View {
                 AttachmentChip(path: path, onRemove: onRemoveAttachment.map { remove in { remove(path) } })
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
-            if let accessory { accessory }
             // Only when it shows something: an empty slot still cost the
             // HStack's spacing beside the accessory.
             if isTyping || accessory == nil { trailing }
+            // After Save: the accessory (the mic) keeps the far right, the
+            // way a chat composer's does.
+            if let accessory { accessory }
         }
         .padding(.leading, SpaceChrome.cornerInset)
         // The keycap / Save button end on the same vertical as the rows'
         // ⌘↵ and grip below them (Marcello, 2026-10-01: "più allineate").
         // The Notes · Meetings dropdown instead sits as far from the right
         // edge as from the top one (Marcello, 2026-10-02).
-        .padding(.trailing, accessory != nil && !isTyping ? Self.accessoryInset : SpaceChrome.rowTrailingInset)
+        .padding(.trailing, accessory != nil ? Self.accessoryInset : SpaceChrome.rowTrailingInset)
         .padding(.vertical, 8)
         .frame(minHeight: Self.height)
         .overlay(alignment: .bottom) {
@@ -328,7 +330,7 @@ struct TodoCaptureHeader: View {
             saveLabel: L10n.t("capture.save"),
             onSave: { store.commitDraft() },
             onDot: { store.cycleCollection() },
-            accessory: VoiceDictation.isAvailable && !isTyping ? AnyView(VoiceMicButton()) : nil
+            accessory: VoiceDictation.isAvailable ? AnyView(VoiceMicButton()) : nil
         ) {
             HighlightingTitleField(
                 text: $store.draftTitle,

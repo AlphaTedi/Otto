@@ -20,7 +20,8 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
     let canSave: Bool
     let onTap: () -> Void
     let onSave: () -> Void
-    /// The mic, in the return key's place while the row is empty (AI powers).
+    /// The mic at the row's far right (AI powers); ↵ joins it on its left
+    /// while there is text.
     var showsMic = false
     @ViewBuilder let leading: Leading
     @ViewBuilder let field: Field
@@ -39,9 +40,11 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
                     // (content inset = frame inset + this row's padding).
                     .padding(.leading, NotchContainerMetrics.contentInset - NotchContainerMetrics.rowGap)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            } else if showsMic {
+            }
+            // The mic stays put at the far right, like a chat composer's; the
+            // ↵ key appears to its left only once there is something to file.
+            if showsMic {
                 VoiceMicButton()
-                    .transition(.opacity)
             }
         }
         // The content column (30 from the silhouette): no highlight around
