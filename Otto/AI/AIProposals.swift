@@ -306,11 +306,11 @@ struct AIProposalsCard: View {
     /// The two ways out of the box.
     private var footer: some View {
         HStack(spacing: DSSpace.s) {
-            // The quiet way out: ⏎ in the row, or a click here, files what was
-            // typed as ONE to-do — the same commit the row's own ↵ makes.
-            PrimaryActionButton(title: L10n.t("ai.keepAsOne"), shortcutHint: "\u{23CE}",
+            // Dismiss the split: the suggestions go, the row stays as it is
+            // (Marcello, 2026-11-12). ⏎ in the row still files it as one.
+            PrimaryActionButton(title: L10n.t("ai.dismiss"), shortcutHint: "\u{238B}",
                                 variant: .ghost, size: .xs) {
-                _ = TodoStore.shared.commitDraft()
+                proposals.cancel()
             }
             Spacer(minLength: DSSpace.m)
             PrimaryActionButton(title: String(format: L10n.t("ai.addSuggestions"), proposals.includedCount),

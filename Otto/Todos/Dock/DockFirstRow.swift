@@ -32,26 +32,29 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
         HStack(alignment: .center, spacing: NotchContainerMetrics.rowGap) {
             leading
             field.frame(maxWidth: .infinity, alignment: .leading)
-            if canSave {
-                // Just the key, no "Save": the word read as a form's button
-                // in a surface that has none (Marcello, 2026-10-17). Clicking
-                // it is ⏎.
-                DockReturnKey(action: onSave)
-                    // The same air on both sides of the key: from the text's
-                    // end to the key as from the key to the silhouette's edge
-                    // (content inset = frame inset + this row's padding).
-                    .padding(.leading, NotchContainerMetrics.contentInset - NotchContainerMetrics.rowGap)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-            // The mic stays put at the far right, like a chat composer's; the
-            // ↵ key appears to its left only once there is something to file.
-            if showsMic {
-                VoiceMicButton()
-                    // Centred on the Settings button's axis below, as the box
-                    // on the left is on Notes': the row's inset is set for an
-                    // 18-pt box, so a wider control steps out by the
-                    // difference.
-                    .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+            // ↵ and the mic as one close pair (Marcello, 2026-11-12).
+            HStack(spacing: DSSpace.xxs) {
+                if canSave {
+                    // Just the key, no "Save": the word read as a form's
+                    // button in a surface that has none (Marcello,
+                    // 2026-10-17). Clicking it is ⏎.
+                    DockReturnKey(action: onSave)
+                        // The same air on both sides of the key: from the
+                        // text's end to the key as from the key to the
+                        // silhouette's edge.
+                        .padding(.leading, NotchContainerMetrics.contentInset - NotchContainerMetrics.rowGap)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                }
+                // The mic stays put at the far right, like a chat composer's;
+                // the ↵ key appears to its left only once there is text.
+                if showsMic {
+                    VoiceMicButton()
+                        // Centred on the Settings button's axis below, as the
+                        // box on the left is on Notes': the row's inset is set
+                        // for an 18-pt box, so a wider control steps out by
+                        // the difference.
+                        .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+                }
             }
         }
         // The content column (30 from the silhouette): no highlight around

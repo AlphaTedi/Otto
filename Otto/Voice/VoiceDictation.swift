@@ -115,8 +115,11 @@ struct VoiceCancelButton: View {
         Button { VoiceDictation.shared.cancel() } label: {
             OttoIcon("xmark", pointSize: 15)
         }
-        // The mic's family and size, round (Marcello, 2026-11-12).
-        .buttonStyle(DSButtonStyle(variant: .outline, size: .md, circle: true))
+        // Round, a size under the mic: drawn with an outline it read larger
+        // (Marcello, 2026-11-12). The md frame keeps the row's geometry, so
+        // its centre stays on the Notes button's axis.
+        .buttonStyle(DSButtonStyle(variant: .outline, size: .sm, circle: true))
+        .frame(width: DSSize.controlMD, height: DSSize.controlMD)
         .ottoTooltip(L10n.t("voice.cancel"), shortcut: "esc")
         .accessibilityLabel(L10n.t("voice.cancel"))
     }
@@ -164,8 +167,11 @@ struct VoiceMicButton: View {
         }
         // Ghost at rest, like the ↵ beside it: one quiet pair.
         // Recording turns it destructive — the red tint is "stop".
+        // Stop is a size under the mic (its red fill read larger); the md
+        // frame keeps the centre on the Settings button's axis.
         .buttonStyle(DSButtonStyle(variant: dictation.isListening && !dictation.isFinishing ? .destructive : .ghost,
-                                   size: .md, square: true))
+                                   size: dictation.isRecording ? .sm : .md, square: true))
+        .frame(width: DSSize.controlMD, height: DSSize.controlMD)
         .disabled(dictation.isFinishing)
         .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
                      shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")
