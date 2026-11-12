@@ -157,8 +157,10 @@ struct VoiceMicButton: View {
         Button { dictation.toggle() } label: {
             OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 13)
         }
-        .buttonStyle(DSIconButtonStyle(shape: .squircle, size: DSSize.iconSmall,
-                                       isActive: dictation.isRecording, activeTint: DSColor.recording))
+        // Ghost at rest, like the ↵ beside it is primary: one button family.
+        // Recording turns it destructive — the red tint is "stop".
+        .buttonStyle(DSButtonStyle(variant: dictation.isRecording ? .destructive : .ghost,
+                                   size: .xs, square: true))
         .disabled(dictation.isFinishing)
         .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
                      shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")

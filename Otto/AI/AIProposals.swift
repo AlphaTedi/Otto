@@ -306,11 +306,15 @@ struct AIProposalsCard: View {
     /// The two ways out of the box.
     private var footer: some View {
         HStack(spacing: DSSpace.s) {
-            KeyBadge(text: "\u{23CE}", style: .hint)
-            Text(L10n.t("ai.keepAsOne")).font(DSType.meta).foregroundStyle(palette.textTertiary)
+            // The quiet way out: ⏎ in the row, or a click here, files what was
+            // typed as ONE to-do — the same commit the row's own ↵ makes.
+            PrimaryActionButton(title: L10n.t("ai.keepAsOne"), shortcutHint: "\u{23CE}",
+                                variant: .ghost, size: .xs) {
+                _ = TodoStore.shared.commitDraft()
+            }
             Spacer(minLength: DSSpace.m)
             PrimaryActionButton(title: String(format: L10n.t("ai.addSuggestions"), proposals.includedCount),
-                                shortcutHint: "\u{2318}\u{23CE}", fillsWidth: false, isCompact: true) {
+                                shortcutHint: "\u{2318}\u{23CE}", size: .xs) {
                 proposals.confirm()
             }
             .disabled(proposals.includedCount == 0)

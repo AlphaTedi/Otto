@@ -173,10 +173,10 @@ struct NotetakerOfferCard: View {
                     .foregroundStyle(palette.textSecondary)
             }
             Spacer(minLength: DSSpace.xl)
-            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "\u{238B}", isProminent: false,
-                                fillsWidth: false, isCompact: true) { recorder.declineOffer() }
+            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "\u{238B}",
+                                variant: .ghost, size: .xs) { recorder.declineOffer() }
             PrimaryActionButton(title: L10n.t("meeting.startNotetaker"), shortcutHint: "\u{23CE}",
-                                fillsWidth: false, isCompact: true) { recorder.acceptOffer() }
+                                size: .xs) { recorder.acceptOffer() }
         }
     }
 }

@@ -148,7 +148,7 @@ private struct DialKitView: View {
                         }
                     }
                 }
-                PrimaryActionButton(title: "Reset everything", isProminent: false, isCompact: true) {
+                PrimaryActionButton(title: "Reset everything", variant: .outline, size: .xs) {
                     current = nil
                     DialStager.reset(collapse: true)
                 }
