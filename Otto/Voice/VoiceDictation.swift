@@ -113,9 +113,10 @@ final class VoiceDictation: ObservableObject {
 struct VoiceCancelButton: View {
     var body: some View {
         Button { VoiceDictation.shared.cancel() } label: {
-            OttoIcon("xmark", pointSize: 12)
+            OttoIcon("xmark", pointSize: 15)
         }
-        .buttonStyle(DSIconButtonStyle(variant: .filled, size: DSSize.iconSmall))
+        // The mic's family and size, on the row's other end.
+        .buttonStyle(DSButtonStyle(variant: .outline, size: .md, square: true))
         .ottoTooltip(L10n.t("voice.cancel"), shortcut: "esc")
         .accessibilityLabel(L10n.t("voice.cancel"))
     }
@@ -155,12 +156,12 @@ struct VoiceMicButton: View {
 
     var body: some View {
         Button { dictation.toggle() } label: {
-            OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 13)
+            OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 15)
         }
         // Ghost at rest, like the ↵ beside it is primary: one button family.
         // Recording turns it destructive — the red tint is "stop".
         .buttonStyle(DSButtonStyle(variant: dictation.isRecording ? .destructive : .ghost,
-                                   size: .xs, square: true))
+                                   size: .md, square: true))
         .disabled(dictation.isFinishing)
         .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
                      shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")

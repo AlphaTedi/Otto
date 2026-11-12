@@ -131,9 +131,11 @@ struct DockReturnKey: View {
 
     var body: some View {
         Button(action: action) {
-            Text("\u{21B5}")
+            OttoIcon("return", pointSize: 15)
         }
-        .buttonStyle(DSButtonStyle(variant: .primary, size: .xs, square: true))
+        // The mic's size and the same Lucide stroke: one pair at the row's end
+        // (Marcello, 2026-11-12: the ↵ character looked off beside it).
+        .buttonStyle(DSButtonStyle(variant: .primary, size: .md, square: true))
         .ottoTooltip(L10n.t("dock.save"), shortcut: "\u{21A9}")
         .accessibilityLabel(L10n.t("dock.save") + ", Return")
     }

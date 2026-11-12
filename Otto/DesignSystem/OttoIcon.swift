@@ -65,6 +65,10 @@ enum Icons {
         "video.fill": "video",
         "wind": "wind",
         "xmark": "x",
+        "mic": "mic",
+        "return": "corner-down-left",
+        // A filled square in Lucide's frame: "stop" reads filled everywhere.
+        "stop.fill": "square-stop",
         "xmark.circle.fill": "circle-x",
     ]
 
