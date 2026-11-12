@@ -285,3 +285,20 @@ Only when nothing in §4 fits, even with a parameter. Then, in the same change:
   sparkline and per-key caps.
 - The dock furniture (`DockBar`, `DockSpaceMenu`, `DockNewSpaceCard`) uses
   `DSDock` directly. It exists only on the container.
+
+
+## 8. Otto Lab hooks (`LabHooks.swift`)
+
+The review toolbar in Otto Lab reads and bends the design system through four
+hooks that do nothing outside Debug and Lab:
+
+- `.dsInspect(name, detail)` on a component names it for the inspector. Every
+  shared component carries one; add it to a new component too.
+- Tokens are `static var … { DSTweak.v("group.name", value) }`, so the Tweaks
+  panel can change them live. A new tweakable token also goes into
+  `LabTweakCatalog` (LabTools/LabTweaksView.swift).
+- `L10n.t` passes through `BreakUI.stretch` (pseudo-localisation).
+- `.labRefreshable()` on the notch root rebuilds it when a tweak changes.
+
+A view that hard-codes a size the tokens already name does not move with the
+knobs. That is one more reason to use the token.

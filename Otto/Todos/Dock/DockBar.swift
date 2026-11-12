@@ -108,7 +108,9 @@ struct DockRoundButton<Icon: View>: View {
 
     @State private var hover = false
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Round button", "\(label) · \(Int(NotchContainerMetrics.roundButton)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         Button {
             BarTipState.shared.clicked(label)
             action()

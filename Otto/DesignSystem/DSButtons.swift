@@ -105,6 +105,7 @@ private struct DSIconButtonBody: View {
             .onHover { hover = $0 }
             .animation(Motion.hoverFade, value: hover)
             .animation(Motion.hoverFade, value: style.isActive)
+            .dsInspect("Icon button · \(style.variant)", "\(Int(style.size)) pt · \(style.shape)")
     }
 }
 
@@ -210,6 +211,8 @@ private struct DSButtonBody: View {
             .onHover { hover = $0 }
             .animation(Motion.hoverFade, value: hover)
             .animation(Motion.press, value: configuration.isPressed)
+            .dsInspect("Button · \(style.variant) \(style.size)\(style.square ? " square" : "")",
+                       "height \(Int(style.size.height)) · radius \(Int(style.size.radius))")
     }
 }
 

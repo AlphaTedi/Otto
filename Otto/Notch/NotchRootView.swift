@@ -63,6 +63,8 @@ struct NotchRootView: View {
         // resolves from this (DesignSystem/Surface.swift).
         .ottoSurface(OttoSurface(notchLayout))
         .coordinateSpace(name: "notchPanelContent")
+        // Otto Lab: a tweak or Break UI rebuilds the tree (LabHooks).
+        .labRefreshable()
         .animation(NotchAnimation.contentHug, value: controller.state)
     }
 

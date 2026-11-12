@@ -26,7 +26,9 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
     @ViewBuilder let leading: Leading
     @ViewBuilder let field: Field
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("First row", "min height \(Int(NotchContainerMetrics.rowMinHeight)) · gap \(Int(NotchContainerMetrics.rowGap))") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(alignment: .center, spacing: NotchContainerMetrics.rowGap) {
             leading
             field.frame(maxWidth: .infinity, alignment: .leading)
@@ -158,7 +160,7 @@ struct DockPlaceholder: View {
 struct DockTodoFirstRow: View {
     @ObservedObject private var store = TodoStore.shared
 
-    private static let fontSize: CGFloat = 15
+    private static var fontSize: CGFloat { DSType.rowTitleSizeContainer }
     private var parsed: NLDateMatch? { NLDateParser.parse(store.draftTitle) }
     private var hasText: Bool { !store.draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var tint: DockTint { DockTint(store.draftSpaceTint) }

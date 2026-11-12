@@ -261,15 +261,15 @@ enum DSButtonColor {
 // `// ds-allow:` comment saying why.
 
 enum DSSpace {
-    static let xxs: CGFloat = 2
-    static let xs: CGFloat = 4
-    static let s: CGFloat = 6
-    static let m: CGFloat = 8
-    static let l: CGFloat = 10
-    static let xl: CGFloat = 12
-    static let xxl: CGFloat = 16
+    static var xxs: CGFloat { DSTweak.v("space.xxs", 2) }
+    static var xs: CGFloat { DSTweak.v("space.xs", 4) }
+    static var s: CGFloat { DSTweak.v("space.s", 6) }
+    static var m: CGFloat { DSTweak.v("space.m", 8) }
+    static var l: CGFloat { DSTweak.v("space.l", 10) }
+    static var xl: CGFloat { DSTweak.v("space.xl", 12) }
+    static var xxl: CGFloat { DSTweak.v("space.xxl", 16) }
     /// Between blocks: the panel's own padding, the gap between two cards.
-    static let section: CGFloat = 24
+    static var section: CGFloat { DSTweak.v("space.section", 24) }
 }
 
 /// The older names. Kept so existing call sites read the same; new code uses
@@ -292,29 +292,29 @@ enum DSSpacing {
 /// The steps are the values the app actually draws with, smallest first.
 enum DSRadius {
     /// A checklist step's checkbox.
-    static let checkbox: CGFloat = 3
+    static var checkbox: CGFloat { DSTweak.v("radius.checkbox", 3) }
     /// Keycaps, badges, a to-do's checkbox, tooltips.
     static let keycap: CGFloat = 6
     /// Inline chips, small square buttons.
-    static let chip: CGFloat = 7
+    static var chip: CGFloat { DSTweak.v("radius.chip", 7) }
     /// Controls: fields, segmented items.
-    static let control: CGFloat = 10
+    static var control: CGFloat { DSTweak.v("radius.control", 10) }
     /// A row inside a menu.
     static let menuRow: CGFloat = 11
     /// A list row's hover/focus slab, the opened to-do card.
-    static let row: CGFloat = 14
+    static var row: CGFloat { DSTweak.v("radius.row", 14) }
     /// The draft row's well, input bars.
-    static let bar: CGFloat = 16
+    static var bar: CGFloat { DSTweak.v("radius.bar", 16) }
     /// Menus and popovers.
-    static let menu: CGFloat = 20
+    static var menu: CGFloat { DSTweak.v("radius.menu", 20) }
     /// A floating panel block.
-    static let block: CGFloat = 24
+    static var block: CGFloat { DSTweak.v("radius.block", 24) }
     /// The meeting card.
-    static let card: CGFloat = 32
+    static var card: CGFloat { DSTweak.v("radius.card", 32) }
     /// Buttons with words (reui's shadcn button): 10, 8 on the xs/sm sizes.
-    static let button: CGFloat = 10
-    static let buttonSmall: CGFloat = 8
-    static let buttonLarge: CGFloat = 12
+    static var button: CGFloat { DSTweak.v("radius.button", 10) }
+    static var buttonSmall: CGFloat { DSTweak.v("radius.buttonSmall", 8) }
+    static var buttonLarge: CGFloat { DSTweak.v("radius.buttonLarge", 12) }
 
     // Older names.
     static let controlCorner: CGFloat = control
@@ -350,17 +350,17 @@ enum DSSize {
     static let icon: CGFloat = 34
     static let iconLarge: CGFloat = 38
     /// Checkboxes: a to-do, a checklist step in the dock, a step in panels.
-    static let box: CGFloat = 18
+    static var box: CGFloat { DSTweak.v("size.box", 18) }
     static let stepBox: CGFloat = 14
     static let miniBox: CGFloat = 10
     /// A hairline.
-    static let hairline: CGFloat = 1
+    static var hairline: CGFloat { DSTweak.v("size.hairline", 1) }
     /// The control scale's heights (DSControlSize).
-    static let controlXS: CGFloat = 24
-    static let controlSM: CGFloat = 28
-    static let controlMD: CGFloat = 32
-    static let controlLG: CGFloat = 36
-    static let controlXL: CGFloat = 40
+    static var controlXS: CGFloat { DSTweak.v("size.controlXS", 24) }
+    static var controlSM: CGFloat { DSTweak.v("size.controlSM", 28) }
+    static var controlMD: CGFloat { DSTweak.v("size.controlMD", 32) }
+    static var controlLG: CGFloat { DSTweak.v("size.controlLG", 36) }
+    static var controlXL: CGFloat { DSTweak.v("size.controlXL", 40) }
 }
 
 /// THE size scale for controls with a fixed height — buttons (with words or
@@ -433,16 +433,16 @@ enum DSControlSize: CaseIterable {
 /// container), use `DSType.rowTitle(_:)` with the view's `ottoSurface`.
 enum DSType {
     // Titles
-    static let cardTitleSize: CGFloat = 15
-    static let cardTitle: Font = .system(size: cardTitleSize, weight: .medium)
+    static var cardTitleSize: CGFloat { DSTweak.v("type.cardTitleSize", 15) }
+    static var cardTitle: Font { .system(size: cardTitleSize, weight: .medium) }
     /// A space's title in its header bar ("Notes", a section name).
     static let pageTitle: Font = .system(size: 18, weight: .medium)
     /// An open note's title, set like a document's.
     static let editorTitle: Font = DSType.editorTitle
 
     // Rows
-    static let rowTitleSizePanels: CGFloat = 14
-    static let rowTitleSizeContainer: CGFloat = 15
+    static var rowTitleSizePanels: CGFloat { DSTweak.v("type.rowTitleSizePanels", 14) }
+    static var rowTitleSizeContainer: CGFloat { DSTweak.v("type.rowTitleSizeContainer", 15) }
     static func rowTitleSize(_ surface: OttoSurface) -> CGFloat {
         surface == .container ? rowTitleSizeContainer : rowTitleSizePanels
     }
@@ -452,7 +452,7 @@ enum DSType {
     }
 
     // Running text
-    static let body: Font = .system(size: 13)
+    static var body: Font { .system(size: DSTweak.v("type.body", 13)) }
     /// A checklist step, a note preview line.
     static let step: Font = DSType.step
     /// Meta lines under a title: dates, counts, "3 more steps".
@@ -462,7 +462,7 @@ enum DSType {
 
     // Controls
     /// Pills and tabs.
-    static let label: Font = .system(size: 13, weight: .semibold)
+    static var label: Font { .system(size: DSTweak.v("type.label", 13), weight: .semibold) }
     /// Menu rows.
     static let menu: Font = .system(size: 13.5)
     /// Buttons with words: 14 medium, 12.8 on sm, 12 on xs (reui's sizes).
@@ -488,7 +488,7 @@ enum DSFont {
     /// 14/17 medium, per the Figma export. EntityTitleView mirrors this in
     /// its own TextKit attributes — if the two drift the measured row height
     /// stops matching the drawn text.
-    static let todoTitleSize: CGFloat = DSType.rowTitleSizePanels
+    static var todoTitleSize: CGFloat { DSType.rowTitleSizePanels }
     static let todoTitle: Font = DSType.rowTitle(.panels)
     static let tabLabel: Font = DSType.caption
     static let sectionLabel: Font = DSType.micro

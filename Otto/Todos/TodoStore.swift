@@ -552,6 +552,8 @@ final class TodoStore: ObservableObject {
             || VoiceDictation.shared.isActive
             || MeetingRecorder.shared.isRecording
             || MeetingRecorder.shared.offer != nil
+            // An Otto Lab review tool is in use on the notch.
+            || LabPin.isOn
     }
 
     /// QF: Quick Find state — query, cross-category matches, ↑↓ selection.

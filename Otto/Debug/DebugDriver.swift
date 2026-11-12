@@ -1659,6 +1659,20 @@ enum DebugDriver {
                     let result = await VoiceDictation.shared.transcriber.transcribeFile(url)
                     appendState("voice-file \(url.lastPathComponent): \(result)")
                 }
+            } else if command == "ax-dump" {
+                // The notch window's accessibility elements: role, label, frame.
+                var lines: [String] = []
+                func walk(_ element: Any, depth: Int) {
+                    guard depth < 30, lines.count < 400, let e = element as? NSAccessibilityProtocol else { return }
+                    let frame = e.accessibilityFrame()
+                    let role = e.accessibilityRole()?.rawValue ?? "?"
+                    let label = e.accessibilityLabel() ?? ""
+                    lines.append(String(repeating: " ", count: depth) + "\(role) '\(label.prefix(40))' \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+                    for child in (e.accessibilityChildren() ?? []) { walk(child, depth: depth + 1) }
+                }
+                if let view = NSApp.windows.first(where: { $0 is NotchPanel })?.contentView { walk(view, depth: 0) }
+                try? lines.joined(separator: "\n").write(toFile: "/tmp/otto-ax.txt", atomically: true, encoding: .utf8)
+                appendState("ax-dump: \(lines.count) elements")
             } else if command == "ai-propose-confirm" {
                 AIProposals.shared.confirm()
                 appendState("ai-propose-confirm: phase=\(AIProposals.shared.phase)")

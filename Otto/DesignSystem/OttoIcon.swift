@@ -104,7 +104,9 @@ struct OttoIcon: View {
         self.pointSize = pointSize
     }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Icon", "\(symbol) · \(Int(pointSize)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         if let name = Icons.assetName(for: symbol) {
             Image(name)
                 .renderingMode(.template)

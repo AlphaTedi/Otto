@@ -235,8 +235,20 @@ stages every new AI screen with sample data: listening, proposals, the call
 offer, recording (note and closed notch), summary, failures, Settings › AI.
 
 When `ai-experiments` goes to main, leave out:
-- the folder `Otto/DialKit/`;
-- the `DialKit.shared.show()` block in `Otto/App/AppDelegate.swift`.
+- the folders `Otto/DialKit/` and `Otto/LabTools/` (the review toolbar);
+- the `LabTools.shared.start()` block in `Otto/App/AppDelegate.swift`.
+
+`Otto/DesignSystem/LabHooks.swift` (`.dsInspect`, `DSTweak.v`, `BreakUI`,
+`LabPin`, `.labRefreshable()`) may stay: outside Debug and Otto Lab every hook
+compiles to its plain value.
 
 The `stage…` / `clearMeetingAI` hooks in the models are `#if DEBUG || OTTO_LAB`
 and may stay or go; nothing else depends on the dial kit.
+
+
+## Review toolbar — EXPERIMENT ONLY (Otto/LabTools)
+
+A Figma-style bar at the bottom of the screen in Otto Lab: Inspect (⌃⌥I),
+Measure (⌃⌥M), Rulers (⌃⌥R), Annotate (⌃⌥A) + Copy for Claude (⌃⌥C), Break UI
+(stretched strings ⌃⌥B, extreme to-dos ⌃⌥D), States (the dial kit, ⌃⌥S) and
+Tweaks (live design-token knobs with versions, ⌃⌥T).

@@ -90,9 +90,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // experiment is off).
         CallDetector.shared.start()
         #if DEBUG || OTTO_LAB
-        // EXPERIMENT ONLY — the AI dial kit; leave this line and Otto/DialKit
+        // EXPERIMENT ONLY — leave this block, Otto/DialKit and Otto/LabTools
         // out when the branch goes to main (docs/AI_PLAN.md).
-        DialKit.shared.show()
+        // Otto Lab's review toolbar; the dial kit is its "States".
+        LabTools.shared.start()
         #endif
 
         #if DEBUG

@@ -16,17 +16,22 @@ import SwiftUI
 @MainActor
 final class DialKit {
     static let shared = DialKit()
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
 
-    func show() {
-        // A beat after launch: ordered front while the app was still setting
-        // its activation policy, the panel was created but never shown.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.present() }
-        // And back in front whenever Otto comes forward.
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                               object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { DialKit.shared.panel?.orderFrontRegardless() }
-        }
+    /// Shown and hidden from Otto Lab's toolbar (States).
+    var isVisible: Bool { panel?.isVisible == true }
+
+    func toggle() {
+        if isVisible { panel?.orderOut(nil) } else { show() }
+    }
+
+    /// Opens the states panel (Otto Lab's toolbar: States).
+    func show() { present() }
+
+    /// The harness's `otto.dialkit` commands, listened for from launch so the
+    /// panel need not be open (Otto Lab's toolbar starts it).
+    func listen() {
+        listenForDebugCommands()
     }
 
     private func present() {
@@ -51,7 +56,6 @@ final class DialKit {
         }
         panel.orderFrontRegardless()
         self.panel = panel
-        listenForDebugCommands()
     }
 
     /// `otto.dialkit` notifications, for the headless harness: a state's raw
@@ -80,6 +84,8 @@ final class DialKit {
                             try? line.write(toFile: "/tmp/otto-dialkit.txt", atomically: true, encoding: .utf8)
                         }
                     }
+                } else if command.hasPrefix("lab ") {
+                    LabTools.shared.debug(command)
                 } else if command == "reset" {
                     DialStager.reset(collapse: true)
                 } else if let state = DialState(rawValue: command) {

@@ -1448,4 +1448,14 @@ notes and an editor with no top bar.
   talking) and the user's CLI only as fallback (6–10 s). Row and suggestions
   share one box: ⏎ keeps the row as one to-do, ⌘⏎ (or "Add N to-dos") adds
   the ticked suggestions and clears the row, ↓ steps into them.
+- 2026-11-12: Otto Lab review toolbar (Marcello, after Figma's bottom bar,
+  Agentation and DialKit). SwiftUI's accessibility tree only exposed a few
+  AppKit text views, so components report themselves instead
+  (`.dsInspect`): the inspector names "Button · primary md" with its tokens,
+  not a bare rectangle. Overlay is a click-through panel one level above the
+  notch; the tools read the mouse through a local monitor and consume clicks
+  while a tool is on, and `LabPin` keeps the notch open. Notes copy as
+  markdown with a marked-up snapshot path. Tweaks override tokens via
+  `DSTweak.v` and rebuild the notch (`labRefreshable`); the row title now
+  reads `DSType.rowTitleSize` instead of a literal 15 so it moves with them.
 

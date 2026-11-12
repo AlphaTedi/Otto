@@ -38,7 +38,9 @@ struct SpacePill: View {
 
     private var ink: Color { isActive ? Self.onFill : palette.textPrimary }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Space pill", "\(title)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(spacing: DSSpace.s) {
             Text(title)
                 .font(size == .sm ? DSType.label : size.font.weight(.semibold))
@@ -90,7 +92,9 @@ struct DSSectionLabel: View {
     var style: Style = .caps
     @Environment(\.dsPalette) private var palette
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Section label", "\(text)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         switch style {
         case .caps:
             Text(text.uppercased())
@@ -223,7 +227,9 @@ struct Keycap: View {
     /// symbols crammed into one box is genuinely hard to read.
     private var keys: [String] { text.map(String.init) }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Keycap", "\(text) · \(Int(size)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(spacing: 2) {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 Text(key)
@@ -266,7 +272,9 @@ struct KeyBadge: View {
     var minWidth: CGFloat = 23
     var height: CGFloat = 18
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Key badge", "\(text)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         switch style {
         case .row:
             Text(text)
@@ -384,7 +392,9 @@ struct DSRecordingDot: View {
     var breathes = false
     @State private var dim = false
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Recording dot", "\(Int(size)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         Circle()
             .fill(DSColor.recording)
             .frame(width: size, height: size)
@@ -412,7 +422,9 @@ struct DSWaveform: View {
     private static let barWidth: CGFloat = 3
     private static let gap: CGFloat = DSSpace.xs
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Waveform", "\(levels.count) levels") }
+
+    @ViewBuilder private var inspectedBody: some View {
         GeometryReader { proxy in
             let capacity = max(1, Int((proxy.size.width + Self.gap) / (Self.barWidth + Self.gap)))
             let recent = Array(levels.suffix(capacity))

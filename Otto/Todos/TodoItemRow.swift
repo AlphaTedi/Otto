@@ -320,8 +320,9 @@ struct TodoItemRow: View {
                         onRemoveImage: { path in
                             store.rename(item.id, to: AttachmentStore.removingToken(path, from: item.title))
                         },
-                        fontSize: usesDock ? 15 : DSFont.todoTitleSize
+                        fontSize: DSType.rowTitleSize(usesDock ? .container : .panels)
                     )
+                    .dsInspect("Row title", "DSType.rowTitle · \(Int(DSType.rowTitleSize(usesDock ? .container : .panels))) pt · \(item.title.count) chars")
                     // The export wraps the label in its own 8pt box, which is what
                     // gives a single-line row 33pt and lets a wrapped one grow to
                     // 50 instead of being clipped to a fixed height.

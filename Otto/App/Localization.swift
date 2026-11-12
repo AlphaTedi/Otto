@@ -37,8 +37,9 @@ enum L10n {
     static var locale: Locale { Locale(identifier: languageCode) }
 
     static func t(_ key: String) -> String {
-        if languageCode == "it", let s = it[key] { return s }
-        return en[key] ?? key
+        // Otto Lab's Break UI stretches every string (DesignSystem/LabHooks).
+        if languageCode == "it", let s = it[key] { return BreakUI.stretch(s) }
+        return BreakUI.stretch(en[key] ?? key)
     }
 
     // MARK: - Tables
