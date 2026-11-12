@@ -132,10 +132,8 @@ struct VoiceRecorderStrip: View {
     var body: some View {
         ZStack(alignment: .leading) {
             if dictation.isFinishing {
-                HStack(spacing: DSSpace.m) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.t("voice.transcribing"))
-                }
+                // The spinner is on the stop button now (VoiceMicButton).
+                Text(L10n.t("voice.transcribing"))
                 .font(DSType.body)
                 .foregroundStyle(palette.textSecondary)
                 .transition(DSTransition.fade)
@@ -156,16 +154,23 @@ struct VoiceMicButton: View {
 
     var body: some View {
         Button { dictation.toggle() } label: {
-            OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 15)
+            if dictation.isFinishing {
+                // Stop pressed: the button itself waits for the words, no
+                // longer red (Marcello, 2026-11-12).
+                ProgressView().controlSize(.small)
+            } else {
+                OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 15)
+            }
         }
         // Ghost at rest, like the ↵ beside it is primary: one button family.
         // Recording turns it destructive — the red tint is "stop".
-        .buttonStyle(DSButtonStyle(variant: dictation.isRecording ? .destructive : .ghost,
+        .buttonStyle(DSButtonStyle(variant: dictation.isListening && !dictation.isFinishing ? .destructive : .ghost,
                                    size: .md, square: true))
         .disabled(dictation.isFinishing)
         .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
                      shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")
-        .accessibilityLabel(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"))
+        .accessibilityLabel(L10n.t(dictation.isFinishing ? "voice.transcribing"
+                                   : (dictation.isRecording ? "voice.stop" : "voice.mic")))
     }
 }
 
