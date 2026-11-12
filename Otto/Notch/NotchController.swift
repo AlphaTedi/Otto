@@ -75,8 +75,9 @@ class NotchController: ObservableObject {
     /// The drawn floating cards in the hosting view's top-left coordinate space.
     /// The gaps and shadow margins are deliberately absent.
     private var panelContentFrames: [CGRect] = []
-    #if DEBUG
-    /// Read-only, for the runtime probes in DebugDriver. Never in Release.
+    #if DEBUG || OTTO_LAB
+    /// Read-only, for DebugDriver's probes and Otto Lab's review toolbar.
+    /// Never in the shipped Release.
     var panelForDebug: NSPanel? { panel }
     var panelContentFramesForDebug: [CGRect] { panelContentFrames }
     #endif
