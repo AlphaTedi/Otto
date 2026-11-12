@@ -162,7 +162,7 @@ struct VoiceMicButton: View {
                 OttoIcon(dictation.isRecording ? "stop.fill" : "mic", pointSize: 15)
             }
         }
-        // Ghost at rest, like the ↵ beside it is primary: one button family.
+        // Ghost at rest, like the ↵ beside it: one quiet pair.
         // Recording turns it destructive — the red tint is "stop".
         .buttonStyle(DSButtonStyle(variant: dictation.isListening && !dictation.isFinishing ? .destructive : .ghost,
                                    size: .md, square: true))
