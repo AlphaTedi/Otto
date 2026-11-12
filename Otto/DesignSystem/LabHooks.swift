@@ -78,13 +78,25 @@ enum DSInspectRegistry {
     nonisolated(unsafe) static var entries: [UUID: DSInspectEntry] = [:]
 }
 
+/// Off inside Otto Lab's own panels: their components live in other windows
+/// and must not be mistaken for the notch's.
+private struct DSInspectSilencedKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var dsInspectSilenced: Bool {
+        get { self[DSInspectSilencedKey.self] }
+        set { self[DSInspectSilencedKey.self] = newValue }
+    }
+}
+
 private struct DSInspectReporter: ViewModifier {
     let name: String
     let detail: String
     @State private var id = UUID()
+    @Environment(\.dsInspectSilenced) private var silenced
 
     func body(content: Content) -> some View {
-        if DSInspectRegistry.isOn {
+        if DSInspectRegistry.isOn && !silenced {
             content.background(GeometryReader { proxy in
                 Color.clear
                     .onAppear { report(proxy.frame(in: .global)) }

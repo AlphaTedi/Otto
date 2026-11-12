@@ -145,6 +145,9 @@ struct DSButtonStyle: ButtonStyle {
     var fillsWidth = false
     /// An icon-only button: as wide as it is tall (reui's `size-icon-*`).
     var square = false
+    /// An icon-only button drawn as a circle, like the dock's round buttons
+    /// (implies `square`).
+    var circle = false
     /// 0…1 — a fill growing from the leading edge, under the label: the
     /// auto-snooze countdown. Nil draws nothing.
     var progress: CGFloat? = nil
@@ -182,12 +185,14 @@ private struct DSButtonBody: View {
     }
 
     var body: some View {
-        let shape = DSShape.squircle(style.size.radius)
+        let shape = style.circle
+            ? RoundedRectangle(cornerRadius: style.size.height / 2, style: .circular)
+            : DSShape.squircle(style.size.radius)
         configuration.label
             .font(style.size.font)
             .foregroundStyle(ink)
-            .padding(.horizontal, style.square ? 0 : style.size.padding)
-            .frame(width: style.square ? style.size.height : nil)
+            .padding(.horizontal, style.square || style.circle ? 0 : style.size.padding)
+            .frame(width: style.square || style.circle ? style.size.height : nil)
             .frame(maxWidth: style.fillsWidth ? .infinity : nil)
             .frame(height: style.size.height)
             .background {

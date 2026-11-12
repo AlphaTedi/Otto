@@ -47,6 +47,11 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
             // ↵ key appears to its left only once there is something to file.
             if showsMic {
                 VoiceMicButton()
+                    // Centred on the Settings button's axis below, as the box
+                    // on the left is on Notes': the row's inset is set for an
+                    // 18-pt box, so a wider control steps out by the
+                    // difference.
+                    .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
             }
         }
         // The content column (30 from the silhouette): no highlight around
@@ -190,6 +195,9 @@ struct DockTodoFirstRow: View {
                 // 2026-11-09, after the chat composers).
                 if voiceBusy {
                     VoiceCancelButton()
+                        // On the Notes button's axis, like the box it replaces.
+                        .padding(.leading, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+                        .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
                 } else {
                     DockFirstRowBox(tint: tint, isActive: store.draftFocused || hasText)
                 }

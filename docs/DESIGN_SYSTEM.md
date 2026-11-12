@@ -293,7 +293,9 @@ The review toolbar in Otto Lab reads and bends the design system through four
 hooks that do nothing outside Debug and Lab:
 
 - `.dsInspect(name, detail)` on a component names it for the inspector. Every
-  shared component carries one; add it to a new component too.
+  shared component carries one; add it to a new component too. Lab's own
+  panels set `.environment(\.dsInspectSilenced, true)` so they are not
+  mistaken for the notch.
 - Tokens are `static var … { DSTweak.v("group.name", value) }`, so the Tweaks
   panel can change them live. A new tweakable token also goes into
   `LabTweakCatalog` (LabTools/LabTweaksView.swift).

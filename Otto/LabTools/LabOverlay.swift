@@ -21,7 +21,8 @@ enum LabOverlayPanel {
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: LabOverlayView().ottoSurface(.container).darkGroundSurface())
+        panel.contentView = NSHostingView(rootView: LabOverlayView().ottoSurface(.container).darkGroundSurface()
+            .environment(\.dsInspectSilenced, true))
         return panel
     }
 }

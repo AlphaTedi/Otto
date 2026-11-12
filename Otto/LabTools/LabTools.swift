@@ -317,6 +317,12 @@ extension LabTools {
             LabTweakStore.shared.reset()
         case "stretch":
             toggleStretchedText()
+        case "entries":
+            let lines = DSInspectRegistry.entries.values
+                .filter { $0.frame.width > 0 && ($0.name.contains("Button") || $0.name.contains("button") || $0.name.contains("Checkbox")) }
+                .sorted { $0.frame.minY < $1.frame.minY }
+                .map { "\($0.name) [\($0.detail)] midX=\(String(format: "%.1f", $0.frame.midX)) midY=\(String(format: "%.1f", $0.frame.midY)) \(Int($0.frame.width))x\(Int($0.frame.height))" }
+            try? lines.joined(separator: "\n").write(toFile: "/tmp/otto-lab-entries.txt", atomically: true, encoding: .utf8)
         case "info":
             let n = notchWindow, o = overlay
             let line = "notch frame=\(n?.frame ?? .zero) view=\(n?.contentView?.bounds ?? .zero) state=\(NotchController.shared.state) | overlay frame=\(o?.frame ?? .zero) view=\(o?.contentView?.bounds ?? .zero) visible=\(o?.isVisible ?? false) | entries=\(DSInspectRegistry.entries.count)\n"
@@ -364,7 +370,8 @@ final class LabPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         contentView = NSHostingView(rootView: rootView
             .ottoSurface(.container)
-            .darkGroundSurface())
+            .darkGroundSurface()
+            .environment(\.dsInspectSilenced, true))
     }
 
     override var canBecomeKey: Bool { true }

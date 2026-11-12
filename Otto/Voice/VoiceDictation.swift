@@ -115,8 +115,8 @@ struct VoiceCancelButton: View {
         Button { VoiceDictation.shared.cancel() } label: {
             OttoIcon("xmark", pointSize: 15)
         }
-        // The mic's family and size, on the row's other end.
-        .buttonStyle(DSButtonStyle(variant: .outline, size: .md, square: true))
+        // The mic's family and size, round (Marcello, 2026-11-12).
+        .buttonStyle(DSButtonStyle(variant: .outline, size: .md, circle: true))
         .ottoTooltip(L10n.t("voice.cancel"), shortcut: "esc")
         .accessibilityLabel(L10n.t("voice.cancel"))
     }
