@@ -409,6 +409,41 @@ struct DSRecordingDot: View {
     }
 }
 
+// MARK: - Live waveform
+
+/// "Still recording", in a few points: bars that keep moving, for the closed
+/// notch while a meeting is recorded — the time it has run told nobody
+/// anything (Marcello, 2026-11-13). Not the audio's levels; a pulse. Under
+/// Reduce Motion the bars stand still.
+struct DSLiveWaveform: View {
+    var bars = 4
+    var tint: Color = DSColor.recording
+
+    private static let barWidth: CGFloat = 2.5
+
+    var body: some View { inspectedBody.dsInspect("Live waveform", "\(bars) bars") }
+
+    private var inspectedBody: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: Motion.isReduced)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            GeometryReader { proxy in
+                HStack(alignment: .center, spacing: DSSpace.xxs) {
+                    ForEach(0..<bars, id: \.self) { i in
+                        let phase = t * (3.1 + Double(i) * 0.7) + Double(i) * 1.3
+                        let level = Motion.isReduced ? 0.6 : 0.35 + 0.65 * abs(sin(phase) * cos(phase * 0.37))
+                        Capsule()
+                            .fill(tint)
+                            .frame(width: Self.barWidth, height: max(Self.barWidth, proxy.size.height * level))
+                    }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+        }
+        .frame(width: CGFloat(bars) * Self.barWidth + CGFloat(bars - 1) * DSSpace.xxs, height: DSSpace.l)
+        .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+}
+
 // MARK: - Progress bar
 
 /// How far a long job has got — an update downloading. `value` 0…1, or nil

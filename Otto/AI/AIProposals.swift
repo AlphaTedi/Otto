@@ -320,12 +320,7 @@ struct AIProposalsCard: View {
         HStack(spacing: DSSpace.xl) {
             // Discard the split: the suggestions go, the row stays as it is
             // (Marcello, 2026-11-12). ⏎ in the row still files it as one.
-            Button { proposals.cancel() } label: {
-                HStack(spacing: DSSpace.xs) {
-                    Text(L10n.t("ai.dismiss"))
-                    OttoIcon("xmark", pointSize: 10)
-                }
-            }
+            Button(L10n.t("ai.dismiss")) { proposals.cancel() }
             .buttonStyle(DSButtonStyle(variant: .ghost, size: .xs))
             .ottoTooltip(L10n.t("ai.dismiss"), shortcut: "esc")
             Spacer(minLength: DSSpace.m)

@@ -8,7 +8,8 @@ import SwiftUI
 // and follows the download and the install with a bar, until Otto relaunches.
 //
 // After reui's alert (c-alert-3: icon, title, line, actions), with Otto's
-// rounder corners and more air inside.
+// rounder corners and more air inside; plain, no icon (2026-11-13),
+// on the dock's Liquid Glass.
 
 struct UpdateAlertCard: View {
     @ObservedObject private var updates = UpdateController.shared
@@ -17,10 +18,6 @@ struct UpdateAlertCard: View {
     var body: some View {
         if updates.showsBanner {
             HStack(alignment: .center, spacing: DSSpace.l) {
-                OttoIcon("square.and.arrow.down", pointSize: 14)
-                    .foregroundStyle(palette.textPrimary)
-                    .frame(width: DSSize.controlMD, height: DSSize.controlMD)
-                    .background(DSShape.squircle(DSRadius.button).fill(palette.hairline))
                 VStack(alignment: .leading, spacing: DSSpace.xs) {
                     Text(title)
                         .font(DSType.label)
@@ -61,9 +58,9 @@ struct UpdateAlertCard: View {
                 }
             }
             .padding(.vertical, DSSpace.l)
-            .padding(.leading, DSSpace.l)
-            .padding(.trailing, DSSpace.xl)
-            .background(DSShape.squircle(DSRadius.menu).fill(palette.card))
+            .padding(.leading, DSSpace.xxl)
+            .padding(.trailing, DSSpace.l)
+            .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.menu)))
             .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
             .transition(DSTransition.rise())
             .animation(Motion.contentHug, value: updates.phase)

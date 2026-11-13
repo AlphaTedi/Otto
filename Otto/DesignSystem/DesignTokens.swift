@@ -161,6 +161,8 @@ enum DSColor {
     /// than `destructive`, because it must be seen at a glance from the
     /// closed notch; never used for anything else.
     static let recording = Color(hex: "#FF453A")
+    /// "Live / detected": the small green dot beside where a call was found.
+    static let live = Color(hex: "#30D158")
 
     // Primary action. The pair inverts together: a near-white button carries
     // near-black text in Dark, and the reverse in Light, so the button never

@@ -171,14 +171,20 @@ struct NotetakerOfferCard: View {
                 Text(L10n.t("meeting.offerTitle"))
                     .font(DSType.label)
                     .foregroundStyle(palette.textPrimary)
-                Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
-                    .font(DSType.meta)
-                    .foregroundStyle(palette.textSecondary)
+                HStack(spacing: DSSpace.s) {
+                    Circle().fill(DSColor.live).frame(width: DSSpace.s, height: DSSpace.s)
+                    Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
+                        .font(DSType.meta)
+                        .foregroundStyle(palette.textSecondary)
+                }
             }
             .lineLimit(1)
             Spacer(minLength: DSSpace.m)
-            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "esc",
-                                variant: .ghost, size: .xs) { recorder.declineOffer() }
+            // Just "Skip": Esc still does it, the tooltip says so.
+            PrimaryActionButton(title: L10n.t("meeting.notNow"), variant: .ghost, size: .xs) {
+                recorder.declineOffer()
+            }
+            .ottoTooltip(L10n.t("meeting.notNow"), shortcut: "esc")
             PrimaryActionButton(title: L10n.t("meeting.startNotetaker"), shortcutHint: "\u{23CE}",
                                 size: .xs) { recorder.acceptOffer() }
                 .fixedSize()

@@ -283,7 +283,8 @@ struct NotchPresenceView: View {
         case .resting:
             EmptyView()
         case .recording:
-            DSRecordingDot(breathes: true)
+            // The waveform on the right says it all (DSLiveWaveform).
+            EmptyView()
         case .countdown(let countdown):
             if let platform = countdown.platform, let brand = platform.brandName {
                 // The platform's own mark, the one the meeting card wears
@@ -310,12 +311,9 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
-        case .recording(let since):
-            // The running time, in the countdown's place and type.
-            Text(since, style: .timer)
-                .font(.system(size: 11, weight: .medium).monospacedDigit()) // ds-allow: the countdown's own type beside it
-                .foregroundStyle(DSColor.onNotchSurface)
-                .fixedSize()
+        case .recording:
+            // A small moving waveform, not the running time (2026-11-13).
+            DSLiveWaveform()
                 .transition(.opacity)
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes

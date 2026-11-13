@@ -133,6 +133,10 @@ struct DSButtonStyle: ButtonStyle {
         case ghost
         /// Delete and nothing else.
         case destructive
+        /// Liquid Glass, the dock's own material (`notchGlass`): controls
+        /// that float in the notch — the recorder's ✕ and ■. `glassTint`
+        /// casts it (red for stop) and colours the glyph.
+        case glass
     }
 
     /// The shared control scale (DesignTokens.swift): xs 24 · sm 28 · md 32 ·
@@ -151,6 +155,8 @@ struct DSButtonStyle: ButtonStyle {
     /// 0…1 — a fill growing from the leading edge, under the label: the
     /// auto-snooze countdown. Nil draws nothing.
     var progress: CGFloat? = nil
+    /// The cast of a `.glass` button, and its glyph's colour.
+    var glassTint: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         DSButtonBody(style: self, configuration: configuration)
@@ -172,6 +178,7 @@ private struct DSButtonBody: View {
         case .outline:     return hover ? C.outlineHover : C.outline
         case .ghost:       return hover ? C.ghostHover : .clear
         case .destructive: return hover ? C.destructiveHover : C.destructiveFill
+        case .glass:       return hover ? C.ghostHover : .clear
         }
     }
 
@@ -181,6 +188,7 @@ private struct DSButtonBody: View {
         case .secondary:   return C.onSecondary
         case .outline, .ghost: return C.foreground
         case .destructive: return C.destructive
+        case .glass:       return style.glassTint ?? C.foreground
         }
     }
 
@@ -209,6 +217,7 @@ private struct DSButtonBody: View {
             }
             .overlay(shape.strokeBorder(style.variant == .outline ? C.outlineBorder : .clear,
                                         lineWidth: DSSize.hairline))
+            .modifier(DSButtonGlass(on: style.variant == .glass, shape: shape, tint: style.glassTint))
             .contentShape(shape)
             // shadcn's press: the button drops one point.
             .offset(y: configuration.isPressed ? 1 : 0)
@@ -218,6 +227,17 @@ private struct DSButtonBody: View {
             .animation(Motion.press, value: configuration.isPressed)
             .dsInspect("Button · \(style.variant) \(style.size)\(style.square ? " square" : "")",
                        "height \(Int(style.size.height)) · radius \(Int(style.size.radius))")
+    }
+}
+
+/// The `.glass` variant's material, only when asked for.
+private struct DSButtonGlass: ViewModifier {
+    let on: Bool
+    let shape: RoundedRectangle
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        if on { content.notchGlass(in: shape, tint: tint) } else { content }
     }
 }
 

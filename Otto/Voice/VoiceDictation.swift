@@ -118,7 +118,8 @@ struct VoiceCancelButton: View {
         // Round, a size under the mic: drawn with an outline it read larger
         // (Marcello, 2026-11-12). The md frame keeps the row's geometry, so
         // its centre stays on the Notes button's axis.
-        .buttonStyle(DSButtonStyle(variant: .outline, size: .sm, circle: true))
+        // Liquid Glass, like the dock's round buttons (2026-11-13).
+        .buttonStyle(DSButtonStyle(variant: .glass, size: .sm, circle: true))
         .frame(width: DSSize.controlMD, height: DSSize.controlMD)
         .ottoTooltip(L10n.t("voice.cancel"), shortcut: "esc")
         .accessibilityLabel(L10n.t("voice.cancel"))
@@ -171,9 +172,11 @@ struct VoiceMicButton: View {
         // frame keeps the centre on the Settings button's axis.
         // Transcribing keeps the stop's container, in a neutral fill: the
         // wheel sits inside a button, not loose in the row (2026-11-13).
-        .buttonStyle(DSButtonStyle(variant: dictation.isFinishing ? .secondary
-                                       : (dictation.isListening ? .destructive : .ghost),
-                                   size: dictation.isRecording ? .sm : .md, square: true))
+        // While recording it is glass — red-cast for stop, clear while the
+        // words come back (2026-11-13).
+        .buttonStyle(DSButtonStyle(variant: dictation.isListening ? .glass : .ghost,
+                                   size: dictation.isRecording ? .sm : .md, square: true,
+                                   glassTint: dictation.isListening && !dictation.isFinishing ? DSColor.recording : nil))
         .frame(width: DSSize.controlMD, height: DSSize.controlMD)
         // Not `.disabled`: that dimmed the wheel to nearly nothing.
         .allowsHitTesting(!dictation.isFinishing)
@@ -202,8 +205,8 @@ struct VoiceListeningCard: View {
             .padding(.leading, DSSpace.xl)
             .padding(.trailing, DSSpace.m)
             .padding(.vertical, DSSpace.l)
-            // No hairline: a quiet slab, not a dialog (2026-11-13).
-            .background(DSShape.squircle(DSRadius.row).fill(palette.card))
+            // Liquid Glass, like everything that floats in the notch.
+            .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.row)))
             // As far from the row above as from the to-do below.
             .padding(.vertical, DSSpace.m)
             .transition(DSTransition.rise())
@@ -257,9 +260,9 @@ struct AIDraftBox: ViewModifier {
         content
             .background {
                 if boxed {
-                    // No hairline round the box (2026-11-13).
-                    DSShape.squircle(DSRadius.row)
-                        .fill(palette.card)
+                    // Liquid Glass, the dock's material (2026-11-13).
+                    Color.clear
+                        .notchGlass(in: DSShape.squircle(DSRadius.row))
                         .padding(.horizontal, inset)
                         .transition(DSTransition.fade)
                 }
