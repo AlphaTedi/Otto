@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - A meeting note's recording, summary and transcript (AI powers)
@@ -161,22 +162,62 @@ struct NotetakerOfferCard: View {
     @ObservedObject private var recorder = MeetingRecorder.shared
     @Environment(\.dsPalette) private var palette
 
+    /// Short and dry, like Wispr Flow's: where the call is, "Meeting
+    /// detected", Skip or Start (Marcello, 2026-11-13).
     var body: some View {
-        HStack(spacing: DSSpace.xl) {
-            DSRecordingDot(breathes: true)
+        HStack(spacing: DSSpace.l) {
+            CallAppIcon(call: call)
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 Text(L10n.t("meeting.offerTitle"))
-                    .font(DSType.cardTitle)
+                    .font(DSType.label)
                     .foregroundStyle(palette.textPrimary)
                 Text(String(format: L10n.t("meeting.offerDetected"), call.appName))
                     .font(DSType.meta)
                     .foregroundStyle(palette.textSecondary)
             }
-            Spacer(minLength: DSSpace.xl)
-            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "\u{238B}",
+            .lineLimit(1)
+            Spacer(minLength: DSSpace.m)
+            PrimaryActionButton(title: L10n.t("meeting.notNow"), shortcutHint: "esc",
                                 variant: .ghost, size: .xs) { recorder.declineOffer() }
             PrimaryActionButton(title: L10n.t("meeting.startNotetaker"), shortcutHint: "\u{23CE}",
                                 size: .xs) { recorder.acceptOffer() }
+                .fixedSize()
         }
+    }
+}
+
+/// The icon of the app the call is in — Zoom, FaceTime, the browser that
+/// holds Meet — or a camera when it cannot be found.
+struct CallAppIcon: View {
+    let call: CallDetector.Call
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        Group {
+            if let icon = Self.icon(for: call) {
+                Image(nsImage: icon).resizable().interpolation(.high)
+            } else {
+                OttoIcon("video.fill", pointSize: 14)
+                    .foregroundStyle(palette.textPrimary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(DSShape.squircle(DSRadius.button).fill(palette.hairline))
+            }
+        }
+        .frame(width: DSSize.controlMD, height: DSSize.controlMD)
+        .accessibilityLabel(call.appName)
+    }
+
+    /// The running app the call's process belongs to: the call may come from
+    /// a helper ("…browser.helper", WebKit's GPU process), so the app whose
+    /// id starts it, or failing that the one with the call's name.
+    static func icon(for call: CallDetector.Call) -> NSImage? {
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let app = apps.first { app in
+            guard let id = app.bundleIdentifier?.lowercased() else { return false }
+            return call.bundleID.hasPrefix(id)
+        } ?? apps.first { $0.localizedName == call.appName }
+        if let icon = app?.icon { return icon }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: call.bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
     }
 }

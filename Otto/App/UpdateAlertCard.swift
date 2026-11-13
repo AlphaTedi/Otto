@@ -1,0 +1,81 @@
+import SwiftUI
+
+// MARK: - The update banner, over the dock's section bar
+//
+// A new version used to be visible only in Settings › About, so nobody saw
+// it (Marcello, 2026-11-13). When Sparkle finds one, opening the notch shows
+// this card just above the sections: Dismiss or Update. After Update it stays
+// and follows the download and the install with a bar, until Otto relaunches.
+//
+// After reui's alert (c-alert-3: icon, title, line, actions), with Otto's
+// rounder corners and more air inside.
+
+struct UpdateAlertCard: View {
+    @ObservedObject private var updates = UpdateController.shared
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        if updates.showsBanner {
+            HStack(alignment: .center, spacing: DSSpace.l) {
+                OttoIcon("square.and.arrow.down", pointSize: 14)
+                    .foregroundStyle(palette.textPrimary)
+                    .frame(width: DSSize.controlMD, height: DSSize.controlMD)
+                    .background(DSShape.squircle(DSRadius.button).fill(palette.hairline))
+                VStack(alignment: .leading, spacing: DSSpace.xs) {
+                    Text(title)
+                        .font(DSType.label)
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                    switch updates.phase {
+                    case .downloading(let progress):
+                        DSProgressBar(value: progress)
+                            .padding(.top, DSSpace.xxs)
+                    case .installing:
+                        DSProgressBar(value: 1)
+                            .padding(.top, DSSpace.xxs)
+                    default:
+                        Text(L10n.t("update.readyBody"))
+                            .font(DSType.meta)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: DSSpace.m)
+                if case .downloading(let progress?) = updates.phase {
+                    Text("\(Int(progress * 100)) %")
+                        .font(DSType.meta)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                }
+                if case .available = updates.phase {
+                    HStack(spacing: DSSpace.s) {
+                        PrimaryActionButton(title: L10n.t("update.dismiss"), variant: .ghost, size: .xs) {
+                            updates.dismissBanner()
+                        }
+                        .ottoTooltip(L10n.t("update.dismiss"))
+                        PrimaryActionButton(title: L10n.t("update.install"), size: .xs) {
+                            updates.installUpdate()
+                        }
+                        .ottoTooltip(L10n.t("update.check"))
+                    }
+                }
+            }
+            .padding(.vertical, DSSpace.l)
+            .padding(.leading, DSSpace.l)
+            .padding(.trailing, DSSpace.xl)
+            .background(DSShape.squircle(DSRadius.menu).fill(palette.card))
+            .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
+            .transition(DSTransition.rise())
+            .animation(Motion.contentHug, value: updates.phase)
+        }
+    }
+
+    private var title: String {
+        switch updates.phase {
+        case .available(let version): return String(format: L10n.t("update.ready"), version)
+        case .downloading: return L10n.t("update.downloading")
+        case .installing: return L10n.t("update.installing")
+        case .idle: return ""
+        }
+    }
+}

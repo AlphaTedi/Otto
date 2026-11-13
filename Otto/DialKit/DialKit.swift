@@ -101,6 +101,7 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, summarizing, finished, summaryFailed
     case settings
+    case updateAvailable, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
 
@@ -112,6 +113,8 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
+        case .updateAvailable, .updateDownloading, .updateProgress, .updateInstalling:
+            return "Updates"
         }
     }
 
@@ -133,6 +136,10 @@ enum DialState: String, CaseIterable, Identifiable {
         case .finished: return "Finished: summary, to-dos, transcript"
         case .summaryFailed: return "Summary failed"
         case .settings: return "Settings › AI"
+        case .updateAvailable: return "Update available: Dismiss / Update"
+        case .updateDownloading: return "Downloading (size unknown)"
+        case .updateProgress: return "Downloading, 60 %"
+        case .updateInstalling: return "Installing, Otto will restart"
         }
     }
 }
@@ -144,7 +151,7 @@ private struct DialKitView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DSSpace.xxl) {
-                ForEach(["Talk to Otto", "Meeting notetaker", "Connection"], id: \.self) { group in
+                ForEach(["Talk to Otto", "Meeting notetaker", "Connection", "Updates"], id: \.self) { group in
                     VStack(alignment: .leading, spacing: DSSpace.xxs) {
                         DSSectionLabel(text: group)
                             .padding(.horizontal, DSSpace.m)
@@ -276,6 +283,16 @@ enum DialStager {
         case .settings:
             AppState.shared.pendingSettingsSection = .ai
             SettingsWindowController.show()
+        case .updateAvailable, .updateDownloading, .updateProgress, .updateInstalling:
+            toBrowsing()
+            notch.triggerExpand()
+            let phase: UpdateController.Phase = switch state {
+            case .updateDownloading: .downloading(progress: nil)
+            case .updateProgress: .downloading(progress: 0.6)
+            case .updateInstalling: .installing
+            default: .available(version: "1.6")
+            }
+            UpdateController.shared.stage(phase)
         }
     }
 
@@ -286,6 +303,7 @@ enum DialStager {
         MeetingRecorder.shared.stage(recording: nil)
         MeetingRecorder.shared.stageLastNote(nil)
         MeetingRecorder.shared.withdrawOffer()
+        UpdateController.shared.stage(.idle)
         if collapse { NotchController.shared.forceCollapse() }
     }
 

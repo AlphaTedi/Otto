@@ -309,6 +309,10 @@ extension LabTools {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[2]))
         case "copy":
             copyAnnotations()
+        case "glass-opaque":
+            // cacheDisplay cannot draw system glass: opaque for snaps.
+            GlassDebug.forceOpaque = parts.count >= 3 && parts[2] == "on"
+            GlassRefresh.shared.bump()
         case "tweak":
             guard parts.count >= 4, let value = Double(parts[3]),
                   let tweak = LabTweakCatalog.all.first(where: { $0.key == parts[2] }) else { return }

@@ -280,11 +280,12 @@ struct AIProposalsCard: View {
                 HStack(spacing: DSSpace.m) {
                     Text(message)
                     Spacer(minLength: DSSpace.m)
-                    KeyBadge(text: "esc", style: .hint)
+                    AIBannerCloseButton { proposals.cancel() }
                 }
                 .font(DSType.meta)
                 .foregroundStyle(palette.textSecondary)
                 .padding(.leading, rowInset)
+                .padding(.trailing, DSSpace.s)
                 .frame(minHeight: DSSize.control)
             case .ready:
                 rows
@@ -305,13 +306,28 @@ struct AIProposalsCard: View {
 
     /// The two ways out of the box.
     private var footer: some View {
-        HStack(spacing: DSSpace.s) {
-            // Dismiss the split: the suggestions go, the row stays as it is
+        VStack(spacing: DSSpace.l) {
+            // The choice stands apart from the suggestions (2026-11-13).
+            Rectangle().fill(DSColor.divider).frame(height: DSSize.hairline)
+                .padding(.leading, rowInset)
+                .padding(.trailing, DSSpace.m)
+            footerButtons
+        }
+        .padding(.top, DSSpace.m)
+    }
+
+    private var footerButtons: some View {
+        HStack(spacing: DSSpace.xl) {
+            // Discard the split: the suggestions go, the row stays as it is
             // (Marcello, 2026-11-12). ⏎ in the row still files it as one.
-            PrimaryActionButton(title: L10n.t("ai.dismiss"), shortcutHint: "\u{238B}",
-                                variant: .ghost, size: .xs) {
-                proposals.cancel()
+            Button { proposals.cancel() } label: {
+                HStack(spacing: DSSpace.xs) {
+                    Text(L10n.t("ai.dismiss"))
+                    OttoIcon("xmark", pointSize: 10)
+                }
             }
+            .buttonStyle(DSButtonStyle(variant: .ghost, size: .xs))
+            .ottoTooltip(L10n.t("ai.dismiss"), shortcut: "esc")
             Spacer(minLength: DSSpace.m)
             PrimaryActionButton(title: String(format: L10n.t("ai.addSuggestions"), proposals.includedCount),
                                 shortcutHint: "\u{2318}\u{23CE}", size: .xs) {
@@ -319,9 +335,8 @@ struct AIProposalsCard: View {
             }
             .disabled(proposals.includedCount == 0)
         }
-        .padding(.leading, rowInset)
+        .padding(.leading, rowInset - DSSpace.s)
         .padding(.trailing, DSSpace.m)
-        .padding(.top, DSSpace.s)
     }
 
     @ViewBuilder

@@ -78,7 +78,10 @@ struct NotchRootView: View {
                 ? $controller.state
                 : .constant(controller.state == .expanded ? .hovering : controller.state),
             notchSize: controller.notchSize,
-            expandedSize: controller.expandedSize,
+            expandedSize: notchLayout == .container && recorder.offer != nil
+                ? CGSize(width: min(NotchContainerMetrics.offerWidth, controller.expandedSize.width),
+                         height: controller.expandedSize.height)
+                : controller.expandedSize,
             // VW-1/VW-2: width fixed, height varies by tab AND by how much
             // content the tab is showing.
             extraExpandedHeight: appState.notchExtraHeight,
@@ -296,6 +299,14 @@ private struct DockBarLayer: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
+            // A new version, just above the sections (UpdateAlertCard).
+            if !editingNote, store.showsSpaceBar, !dock.isCreatingSpace {
+                UpdateAlertCard()
+                    .padding(.horizontal, NotchContainerMetrics.barInset)
+                    .padding(.bottom, DSSpace.m)
+                    .frame(width: controller.containerBodyWidth)
+                    .onHover { if $0 { controller.cancelCollapse() } }
+            }
             Group {
                 if editingNote {
                     DockEditorBar()

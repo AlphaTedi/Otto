@@ -169,10 +169,14 @@ struct VoiceMicButton: View {
         // Recording turns it destructive — the red tint is "stop".
         // Stop is a size under the mic (its red fill read larger); the md
         // frame keeps the centre on the Settings button's axis.
-        .buttonStyle(DSButtonStyle(variant: dictation.isListening && !dictation.isFinishing ? .destructive : .ghost,
+        // Transcribing keeps the stop's container, in a neutral fill: the
+        // wheel sits inside a button, not loose in the row (2026-11-13).
+        .buttonStyle(DSButtonStyle(variant: dictation.isFinishing ? .secondary
+                                       : (dictation.isListening ? .destructive : .ghost),
                                    size: dictation.isRecording ? .sm : .md, square: true))
         .frame(width: DSSize.controlMD, height: DSSize.controlMD)
-        .disabled(dictation.isFinishing)
+        // Not `.disabled`: that dimmed the wheel to nearly nothing.
+        .allowsHitTesting(!dictation.isFinishing)
         .ottoTooltip(L10n.t(dictation.isRecording ? "voice.stop" : "voice.mic"),
                      shortcut: dictation.isRecording ? "\u{23CE}" : "\u{21E7}\u{2318}V")
         .accessibilityLabel(L10n.t(dictation.isFinishing ? "voice.transcribing"
@@ -189,16 +193,34 @@ struct VoiceListeningCard: View {
         if let error = dictation.error, !dictation.isRecording {
             HStack(spacing: DSSpace.m) {
                 Text(error)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: DSSpace.m)
-                KeyBadge(text: "esc", style: .hint)
+                AIBannerCloseButton { dictation.cancel() }
             }
             .font(DSType.meta)
             .foregroundStyle(palette.textSecondary)
-            .padding(.horizontal, DSSpace.xl)
+            .padding(.leading, DSSpace.xl)
+            .padding(.trailing, DSSpace.m)
             .padding(.vertical, DSSpace.l)
-            .dsRowBackground(hover: false, focused: false, expanded: true)
+            // No hairline: a quiet slab, not a dialog (2026-11-13).
+            .background(DSShape.squircle(DSRadius.row).fill(palette.card))
+            // As far from the row above as from the to-do below.
+            .padding(.vertical, DSSpace.m)
             .transition(DSTransition.rise())
         }
+    }
+}
+
+/// The ✕ that closes an AI banner (a failed dictation, a failed sort); Esc
+/// does the same.
+struct AIBannerCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { OttoIcon("xmark", pointSize: 11) }
+            .buttonStyle(DSButtonStyle(variant: .ghost, size: .xs, square: true))
+            .ottoTooltip(L10n.t("voice.close"), shortcut: "esc")
+            .accessibilityLabel(L10n.t("voice.close"))
     }
 }
 
@@ -235,9 +257,9 @@ struct AIDraftBox: ViewModifier {
         content
             .background {
                 if boxed {
+                    // No hairline round the box (2026-11-13).
                     DSShape.squircle(DSRadius.row)
                         .fill(palette.card)
-                        .overlay(DSShape.squircle(DSRadius.row).strokeBorder(palette.cardBorder, lineWidth: DSSize.hairline))
                         .padding(.horizontal, inset)
                         .transition(DSTransition.fade)
                 }

@@ -425,7 +425,7 @@ extension View {
 /// opaque fallback — the one Reduce Transparency already uses. Always false
 /// in Release.
 enum GlassDebug {
-    #if DEBUG
+    #if DEBUG || OTTO_LAB
     nonisolated(unsafe) static var forceOpaque = false
     #else
     static let forceOpaque = false

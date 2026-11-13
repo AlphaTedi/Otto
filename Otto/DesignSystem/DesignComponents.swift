@@ -225,7 +225,8 @@ struct Keycap: View {
     /// "⌘↩" is TWO keys, so it draws as two caps. One wide cap containing
     /// both glyphs is the thing that looked homemade — and at 9pt a pair of
     /// symbols crammed into one box is genuinely hard to read.
-    private var keys: [String] { text.map(String.init) }
+    /// A key named by a word ("esc", "tab") is one cap, not three.
+    private var keys: [String] { text.allSatisfy(\.isLetter) ? [text] : text.map(String.init) }
 
     var body: some View { inspectedBody.dsInspect("Keycap", "\(text) · \(Int(size)) pt") }
 
@@ -405,6 +406,45 @@ struct DSRecordingDot: View {
                 withAnimation(breathe) { dim = true }
             }
             .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+}
+
+// MARK: - Progress bar
+
+/// How far a long job has got — an update downloading. `value` 0…1, or nil
+/// when it cannot be known: a segment then sweeps across (`Motion.sweep`).
+struct DSProgressBar: View {
+    var value: Double?
+    var tint: Color? = nil
+    @State private var sweeping = false
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View { inspectedBody.dsInspect("Progress bar", value.map { "\(Int($0 * 100)) %" } ?? "indeterminate") }
+
+    private var inspectedBody: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(DSColor.divider)
+                if let value {
+                    Capsule().fill(tint ?? palette.textPrimary)
+                        .frame(width: max(DSSpace.xs, width * min(max(value, 0), 1)))
+                        .animation(Motion.contentHug, value: value)
+                } else {
+                    Capsule().fill(tint ?? palette.textPrimary)
+                        .frame(width: width * 0.35)
+                        .offset(x: Motion.sweep == nil ? width * 0.325 : (sweeping ? width : -width * 0.35))
+                        .onAppear {
+                            guard let sweep = Motion.sweep else { return }
+                            withAnimation(sweep) { sweeping = true }
+                        }
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: DSSpace.xs)
+        .accessibilityElement()
+        .accessibilityValue(value.map { "\(Int($0 * 100)) %" } ?? "")
     }
 }
 

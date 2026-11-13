@@ -85,7 +85,10 @@ enum NotchContainerMetrics {
     /// the final flow.
     static var panelHeight: CGFloat { DSTweak.v("notch.panelHeight", 470) }
     /// The notch holding only the notetaker offer (MeetingRecorder.offer).
-    static let offerHeight: CGFloat = notchZone + 82
+    static let offerHeight: CGFloat = notchZone + 76
+    /// …and only as wide as that card: the full notch read too wide for one
+    /// line and two buttons (Marcello, 2026-11-13).
+    static let offerWidth: CGFloat = 500
     /// The top band left pure black, from the screen's edge.
     /// 44 in the final flow; 50 for more air under the notch (2026-10-17).
     static let notchZone: CGFloat = 50
