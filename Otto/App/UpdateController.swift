@@ -87,6 +87,14 @@ final class UpdateController: ObservableObject {
         controller.checkForUpdates(nil)
     }
 
+    /// Every phase change goes through here, on the banner's spring: the
+    /// card reshapes and its rows cross-fade instead of jumping
+    /// (Marcello, 2026-11-15).
+    func move(to next: Phase) {
+        guard next != phase else { return }
+        withAnimation(Motion.contentHug) { phase = next }
+    }
+
     /// The banner's Update: Sparkle downloads and installs, and the banner
     /// follows its phases (UpdateBridge) until Otto relaunches.
     func installUpdate() {
@@ -96,14 +104,16 @@ final class UpdateController: ObservableObject {
             #endif
             return
         }
-        phase = .downloading(progress: nil)
+        move(to: .downloading(progress: nil))
         controller.checkForUpdates(nil)
     }
 
     /// The banner's Dismiss: this version is not offered again in the notch;
     /// Settings › About still has it.
     func dismissBanner() {
-        if case .available(let version) = phase { dismissedVersion = version }
+        if case .available(let version) = phase {
+            withAnimation(Motion.contentHug) { dismissedVersion = version }
+        }
     }
 
     #if DEBUG || OTTO_LAB
@@ -112,20 +122,22 @@ final class UpdateController: ObservableObject {
     private func simulateInstall() {
         Task { @MainActor in
             for step in 0...10 {
-                phase = .downloading(progress: Double(step) / 10)
+                move(to: .downloading(progress: Double(step) / 10))
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
-            phase = .installing
+            move(to: .installing)
             try? await Task.sleep(nanoseconds: 2_500_000_000)
-            phase = .idle
+            move(to: .idle)
         }
     }
 
     /// Otto Lab's dial kit: the banner in each phase, without Sparkle.
     func stage(_ phase: Phase, featured: Featured? = nil) {
-        dismissedVersion = nil
-        self.featured = featured
-        withAnimation(Motion.contentHug) { self.phase = phase }
+        withAnimation(Motion.contentHug) {
+            dismissedVersion = nil
+            self.featured = featured
+        }
+        move(to: phase)
     }
     #endif
 
@@ -162,14 +174,14 @@ final class UpdateController: ObservableObject {
 @MainActor
 private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
     private func set(_ phase: UpdateController.Phase) {
-        Task { @MainActor in UpdateController.shared.phase = phase }
+        Task { @MainActor in UpdateController.shared.move(to: phase) }
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         Task { @MainActor in
             // A check the banner started is already past "available".
             if case .idle = UpdateController.shared.phase {
-                UpdateController.shared.phase = .available(version: item.displayVersionString)
+                UpdateController.shared.move(to: .available(version: item.displayVersionString))
             }
         }
     }
@@ -183,7 +195,7 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
         Task { @MainActor in
             // Back to the offer, so Update can be pressed again.
             switch UpdateController.shared.phase {
-            case .downloading, .installing: UpdateController.shared.phase = .idle
+            case .downloading, .installing: UpdateController.shared.move(to: .idle)
             default: break
             }
         }

@@ -65,6 +65,25 @@ struct UpdateAlertCard: View {
         }
     }
 
+    /// The offer (a line and two buttons) or the progress (a bar and the
+    /// percentage): the two faces of the plain card.
+    private var isOffer: Bool {
+        if case .available = updates.phase { return true }
+        return false
+    }
+
+    private var progressValue: Double? {
+        switch updates.phase {
+        case .downloading(let progress): return progress
+        case .installing: return 1
+        default: return nil
+        }
+    }
+
+    /// Every part keeps its place while the phase changes: the title
+    /// cross-fades, the second line swaps text for bar in a fixed-height
+    /// slot, the buttons fade out where the percentage fades in — so nothing
+    /// in the card jumps (Marcello, 2026-11-15).
     private var plainCard: some View {
         HStack(alignment: .center, spacing: DSSpace.l) {
             // Otto's own icon: whose update this is (2026-11-15).
@@ -78,37 +97,42 @@ struct UpdateAlertCard: View {
                     .font(DSType.label)
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
-                switch updates.phase {
-                case .downloading(let progress):
-                    DSProgressBar(value: progress)
-                        .padding(.top, DSSpace.xxs)
-                case .installing:
-                    DSProgressBar(value: 1)
-                        .padding(.top, DSSpace.xxs)
-                default:
-                    Text(L10n.t("update.readyBody"))
-                        .font(DSType.meta)
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(1)
+                    .contentTransition(.opacity)
+                ZStack(alignment: .leading) {
+                    if isOffer {
+                        Text(L10n.t("update.readyBody"))
+                            .font(DSType.meta)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .transition(.opacity)
+                    } else {
+                        DSProgressBar(value: progressValue)
+                            .transition(.opacity)
+                    }
                 }
+                .frame(height: DSSpace.xxl, alignment: .leading)
             }
             Spacer(minLength: DSSpace.m)
-            if case .downloading(let progress?) = updates.phase {
-                Text("\(Int(progress * 100)) %")
-                    .font(DSType.meta)
-                    .monospacedDigit()
-                    .foregroundStyle(palette.textSecondary)
-            }
-            if case .available = updates.phase {
-                HStack(spacing: DSSpace.s) {
-                    PrimaryActionButton(title: L10n.t("update.dismiss"), variant: .ghost, size: .xs) {
-                        updates.dismissBanner()
+            ZStack(alignment: .trailing) {
+                if isOffer {
+                    HStack(spacing: DSSpace.s) {
+                        PrimaryActionButton(title: L10n.t("update.dismiss"), variant: .ghost, size: .xs) {
+                            updates.dismissBanner()
+                        }
+                        .ottoTooltip(L10n.t("update.dismiss"))
+                        PrimaryActionButton(title: L10n.t("update.install"), size: .xs) {
+                            updates.installUpdate()
+                        }
+                        .ottoTooltip(L10n.t("update.check"))
                     }
-                    .ottoTooltip(L10n.t("update.dismiss"))
-                    PrimaryActionButton(title: L10n.t("update.install"), size: .xs) {
-                        updates.installUpdate()
-                    }
-                    .ottoTooltip(L10n.t("update.check"))
+                    .transition(.opacity)
+                } else if case .downloading(let progress?) = updates.phase {
+                    Text("\(Int(progress * 100)) %")
+                        .font(DSType.meta)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                        .contentTransition(.numericText())
+                        .transition(.opacity)
                 }
             }
         }
