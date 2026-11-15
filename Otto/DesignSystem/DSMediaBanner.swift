@@ -28,11 +28,14 @@ struct DSMediaBanner<Media: View>: View {
     var primaryTitle: String
     var onSecondary: () -> Void = {}
     let onPrimary: () -> Void
+    /// False when a parent draws the card (glass and clip) itself — so it
+    /// can morph one card between this and another layout.
+    var chrome = true
     @ViewBuilder let media: Media
     @Environment(\.dsPalette) private var palette
 
-    static var height: CGFloat { DSSize.controlXL * 3 + DSSpace.xl * 2 }   // 144
-    static var mediaWidth: CGFloat { height * 4 / 3 }                       // 192
+    static var height: CGFloat { DSMediaBannerMetrics.height }
+    static var mediaWidth: CGFloat { DSMediaBannerMetrics.mediaWidth }
 
     var body: some View { inspectedBody.dsInspect("Media banner", "\(Int(Self.height)) high · media \(Int(Self.mediaWidth)) · radius \(Int(DSRadius.menu))") }
 
@@ -68,8 +71,25 @@ struct DSMediaBanner<Media: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: Self.height)
-        .background(Color.clear.notchGlass(in: shape))
-        .clipShape(shape)
+        .modifier(DSMediaBannerChrome(on: chrome, shape: shape))
+    }
+}
+
+enum DSMediaBannerMetrics {
+    static var height: CGFloat { DSSize.controlXL * 3 + DSSpace.xl * 2 }   // 144
+    static var mediaWidth: CGFloat { height * 4 / 3 }                       // 192
+}
+
+private struct DSMediaBannerChrome: ViewModifier {
+    let on: Bool
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        if on {
+            content.background(Color.clear.notchGlass(in: shape)).clipShape(shape)
+        } else {
+            content
+        }
     }
 }
 

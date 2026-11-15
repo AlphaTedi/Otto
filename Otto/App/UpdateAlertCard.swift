@@ -16,73 +16,107 @@ struct UpdateAlertCard: View {
     @ObservedObject private var updates = UpdateController.shared
     @Environment(\.dsPalette) private var palette
 
+    /// The plain card's height: the 40-pt icon and its padding.
+    private var plainHeight: CGFloat { DSSize.controlXL + DSSpace.l * 2 }
+
+    /// The featured release is still on offer: the tall card with media.
+    private var showsFeatured: Bool {
+        if case .available = updates.phase { return updates.featured != nil }
+        return false
+    }
+
+    /// ONE card that changes shape: Update on the featured banner shrinks it
+    /// into the progress card on a spring, the media fading as the card
+    /// closes over it, instead of one banner vanishing and another appearing
+    /// (Marcello, 2026-11-15: "abrupt"). The card's height is explicit, so
+    /// the outgoing content cannot hold it open until it has gone.
     var body: some View {
-        if updates.showsBanner, case .available = updates.phase, let featured = updates.featured {
-            // A release worth showing (Marcello, 2026-11-15).
-            DSMediaBanner(title: featured.title, subtitle: featured.subtitle,
-                          secondaryTitle: L10n.t("update.dismiss"), primaryTitle: L10n.t("update.install"),
-                          onSecondary: { updates.dismissBanner() },
-                          onPrimary: { updates.installUpdate() }) {
-                if let video = featured.video { DSLoopingVideo(url: video) } else { AIFeatureMedia() }
-            }
-            .transition(DSTransition.rise())
-        } else if updates.showsBanner {
-            HStack(alignment: .center, spacing: DSSpace.l) {
-                // Otto's own icon: whose update this is (2026-11-15).
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: DSSize.controlXL, height: DSSize.controlXL)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: DSSpace.xs) {
-                    Text(title)
-                        .font(DSType.label)
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-                    switch updates.phase {
-                    case .downloading(let progress):
-                        DSProgressBar(value: progress)
-                            .padding(.top, DSSpace.xxs)
-                    case .installing:
-                        DSProgressBar(value: 1)
-                            .padding(.top, DSSpace.xxs)
-                    default:
-                        Text(L10n.t("update.readyBody"))
-                            .font(DSType.meta)
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+        if updates.showsBanner {
+            let shape = DSShape.squircle(DSRadius.menu)
+            Color.clear
+                .frame(height: showsFeatured ? DSMediaBannerMetrics.height : plainHeight)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        if showsFeatured, let featured = updates.featured {
+                            // A release worth showing (Marcello, 2026-11-15).
+                            DSMediaBanner(title: featured.title, subtitle: featured.subtitle,
+                                          secondaryTitle: L10n.t("update.dismiss"),
+                                          primaryTitle: L10n.t("update.install"),
+                                          onSecondary: { updates.dismissBanner() },
+                                          onPrimary: { updates.installUpdate() },
+                                          chrome: false) {
+                                if let video = featured.video { DSLoopingVideo(url: video) } else { AIFeatureMedia() }
+                            }
+                            .transition(.opacity)
+                        } else {
+                            plainCard
+                                .frame(height: plainHeight)
+                                .transition(.opacity)
+                        }
                     }
                 }
-                Spacer(minLength: DSSpace.m)
-                if case .downloading(let progress?) = updates.phase {
-                    Text("\(Int(progress * 100)) %")
-                        .font(DSType.meta)
-                        .monospacedDigit()
-                        .foregroundStyle(palette.textSecondary)
-                }
-                if case .available = updates.phase {
-                    HStack(spacing: DSSpace.s) {
-                        PrimaryActionButton(title: L10n.t("update.dismiss"), variant: .ghost, size: .xs) {
-                            updates.dismissBanner()
-                        }
-                        .ottoTooltip(L10n.t("update.dismiss"))
-                        PrimaryActionButton(title: L10n.t("update.install"), size: .xs) {
-                            updates.installUpdate()
-                        }
-                        .ottoTooltip(L10n.t("update.check"))
-                    }
-                }
-            }
-            .padding(.vertical, DSSpace.l)
-            .padding(.leading, DSSpace.l)
-            // The buttons as far from the right edge as from the top and
-            // bottom: the card is the 40-pt icon tall, they are 24.
-            .padding(.trailing, DSSpace.l + (DSSize.controlXL - DSSize.controlXS) / 2)
-            .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.menu)))
-            .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
-            .transition(DSTransition.rise())
-            .animation(Motion.contentHug, value: updates.phase)
+                .background(Color.clear.notchGlass(in: shape))
+                .clipShape(shape)
+                .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
+                .transition(DSTransition.rise())
+                .animation(Motion.contentHug, value: showsFeatured)
+                .animation(Motion.contentHug, value: updates.phase)
         }
+    }
+
+    private var plainCard: some View {
+        HStack(alignment: .center, spacing: DSSpace.l) {
+            // Otto's own icon: whose update this is (2026-11-15).
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: DSSize.controlXL, height: DSSize.controlXL)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DSSpace.xs) {
+                Text(title)
+                    .font(DSType.label)
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                switch updates.phase {
+                case .downloading(let progress):
+                    DSProgressBar(value: progress)
+                        .padding(.top, DSSpace.xxs)
+                case .installing:
+                    DSProgressBar(value: 1)
+                        .padding(.top, DSSpace.xxs)
+                default:
+                    Text(L10n.t("update.readyBody"))
+                        .font(DSType.meta)
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: DSSpace.m)
+            if case .downloading(let progress?) = updates.phase {
+                Text("\(Int(progress * 100)) %")
+                    .font(DSType.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+            }
+            if case .available = updates.phase {
+                HStack(spacing: DSSpace.s) {
+                    PrimaryActionButton(title: L10n.t("update.dismiss"), variant: .ghost, size: .xs) {
+                        updates.dismissBanner()
+                    }
+                    .ottoTooltip(L10n.t("update.dismiss"))
+                    PrimaryActionButton(title: L10n.t("update.install"), size: .xs) {
+                        updates.installUpdate()
+                    }
+                    .ottoTooltip(L10n.t("update.check"))
+                }
+            }
+        }
+        .padding(.vertical, DSSpace.l)
+        .padding(.leading, DSSpace.l)
+        // The buttons as far from the right edge as from the top and
+        // bottom: the card is the 40-pt icon tall, they are 24.
+        .padding(.trailing, DSSpace.l + (DSSize.controlXL - DSSize.controlXS) / 2)
     }
 
     private var title: String {
