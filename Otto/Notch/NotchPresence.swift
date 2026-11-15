@@ -383,8 +383,9 @@ struct NotchActivityView: View {
 
     /// The band's height under the housing.
     static let bandHeight: CGFloat = DSSize.controlLG
-    /// How much wider than the housing the silhouette grows for it.
-    static let extraWidth: CGFloat = DSSize.controlXL * 2
+    /// None: the band hangs under the housing at its own width — the notch
+    /// just grows down (Marcello, 2026-11-15).
+    static let extraWidth: CGFloat = 0
 
     var body: some View {
         HStack(spacing: DSSpace.l) {
@@ -414,7 +415,7 @@ struct NotchActivityView: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, DSSpace.xl)
+        .padding(.horizontal, DSSpace.l)
         .frame(height: Self.bandHeight)
         .environment(\.colorScheme, .dark)
         .transition(.opacity)
@@ -422,19 +423,14 @@ struct NotchActivityView: View {
     }
 }
 
-/// Push-to-talk's waveform in the band: the recorder's own levels.
+/// Push-to-talk's waveform in the band: the recorder's own levels, flat
+/// until you speak — never the pulse, which looked like voice before any.
 private struct DictationLevels: View {
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
 
     var body: some View {
-        // Until the first levels arrive (the mic warming up), the pulse.
-        if transcriber.levels.contains(where: { $0 > 0.02 }) {
-            DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface.opacity(0.6))
-                .frame(maxWidth: .infinity)
-                .frame(height: DSSpace.xxl)
-        } else {
-            DSLiveWaveform(bars: 24, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.xxl)
-                .frame(maxWidth: .infinity)
-        }
+        DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface.opacity(0.6))
+            .frame(maxWidth: .infinity)
+            .frame(height: DSSpace.xxl)
     }
 }

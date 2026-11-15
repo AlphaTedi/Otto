@@ -219,8 +219,11 @@ final class VoiceTranscriber: ObservableObject {
             sum += sample * sample
         }
         let rms = sqrt(sum / Float(count))
-        // Speech RMS sits well below 1.0 — scale into a usable 0…1 range.
-        return CGFloat(min(1, max(0, rms * 12)))
+        // In decibels, as the ear hears it: a quiet room (≈ −50 dB) is 0,
+        // a raised voice (≈ −10 dB) the top. A linear RMS left normal speech
+        // a few points tall (Marcello, 2026-11-15).
+        let db = 20 * log10(max(rms, 1e-6))
+        return CGFloat(min(1, max(0, (db + 50) / 40)))
     }
 
     #if DEBUG || OTTO_LAB
