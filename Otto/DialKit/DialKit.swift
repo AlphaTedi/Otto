@@ -94,6 +94,10 @@ final class DialKit {
                         + "globePress=\(GlobeKeyConflict.globePress) globeTwice=\(GlobeKeyConflict.dictationDoubleTap) "
                         + "intercepting=\(PushToTalkKey.shared.isIntercepting) fnEvents=\(PushToTalkKey.shared.fnEvents)\n"
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
+                    try? PushToTalkKey.shared.trace.joined(separator: "\n")
+                        .write(toFile: "/tmp/otto-ptt-log.txt", atomically: true, encoding: .utf8)
+                } else if command == "ptt-doubletap" {
+                    PushToTalkKey.shared.simulateDoubleTap()
                 } else if command.hasPrefix("ptt-text ") {
                     // As if the key were released having heard this text.
                     PushToTalkDictation.shared.simulate(String(command.dropFirst("ptt-text ".count)))

@@ -95,6 +95,8 @@ final class PushToTalkKey {
     /// the Fn key's own presses never reach macOS, so its dictation, emoji
     /// and input-source switch stay quiet while Otto owns the key.
     private(set) var isIntercepting = false
+    /// The key event macOS sends for 🌐 itself, after Fn's flag change.
+    private static let globeKeyCode: Int64 = 179
     /// Fn presses seen, for `ptt-status`.
     private(set) var fnEvents = 0
     private var fnWasDown = false
@@ -111,7 +113,8 @@ final class PushToTalkKey {
     func start(key: DictationKey) {
         self.key = key
         guard tap == nil, Self.hasPermission else { return }
-        let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue))
+        let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+                              | (1 << CGEventType.keyUp.rawValue))
         // macOS keeps 🌐 for itself too (double press = Apple's dictation)
         // and writing its preferences does not reach the running system
         // (2026-11-15). So the first choice is to catch Fn before macOS
@@ -163,7 +166,7 @@ final class PushToTalkKey {
         let swallow = MainActor.assumeIsolated { () -> Bool in
             let key = PushToTalkKey.shared
             key.handle(type: type, keyCode: keyCode, flags: flags)
-            return key.shouldSwallow(type: type, flags: flags)
+            return key.shouldSwallow(type: type, keyCode: keyCode, flags: flags)
         }
         return swallow ? nil : Unmanaged.passUnretained(event)
     }
@@ -171,7 +174,12 @@ final class PushToTalkKey {
     /// The Fn key's own press and release (its flag flipping), when Otto
     /// owns Fn and can intercept. Fn+← and the like are untouched: those are
     /// key events carrying the flag, not flag changes.
-    private func shouldSwallow(type: CGEventType, flags: CGEventFlags) -> Bool {
+    private func shouldSwallow(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
+        // The 🌐 key event macOS adds on release: what starts its dictation,
+        // emoji or input switch.
+        if type == .keyDown || type == .keyUp {
+            return keyCode == Self.globeKeyCode && isIntercepting && key == .fn
+        }
         guard type == .flagsChanged else { return false }
         let fnDown = flags.contains(.maskSecondaryFn)
         defer { fnWasDown = fnDown }
@@ -180,11 +188,42 @@ final class PushToTalkKey {
         return isIntercepting && key == .fn
     }
 
+    #if DEBUG || OTTO_LAB
+    /// The last events and decisions, for `ptt-status` (/tmp/otto-ptt-log.txt).
+    var trace: [String] = []
+    func note(_ line: String) {
+        let t = String(format: "%.3f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
+        trace.append("\(t) \(line)")
+        if trace.count > 80 { trace.removeFirst(trace.count - 80) }
+    }
+    /// Feeds a double tap of the current key through the same logic.
+    func simulateDoubleTap() {
+        let flag = key.flag
+        let code: Int64 = key.keyCode ?? 63
+        let steps: [(TimeInterval, Bool)] = [(0, true), (0.09, false), (0.25, true), (0.34, false)]
+        for (at, down) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                self.handle(type: .flagsChanged, keyCode: code, flags: down ? flag : [])
+            }
+        }
+    }
+    #else
+    func note(_ line: String) {}
+    #endif
+
     private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
+        note("type=\(type.rawValue) code=\(keyCode) fn=\(flags.contains(.maskSecondaryFn)) "
+             + "flags=\(String(flags.rawValue, radix: 16)) down=\(isDown) active=\(isActive) locked=\(isLocked) "
+             + "pending=\(pending != nil) lastTap=\(lastTap.map { String(format: "%.3f", Date().timeIntervalSince($0)) } ?? "-")")
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS turns a slow tap off; turn it back on.
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+        case .keyDown where keyCode == Self.globeKeyCode, .keyUp:
+            // The 🌐 key's own key event, sent right after Fn goes up — not
+            // another key, so it must not break the double tap (the trace of
+            // 2026-11-15: it cleared every first tap).
+            break
         case .keyDown:
             lastTap = nil
             if isActive || isLocked { onOtherKey(keyCode) }
