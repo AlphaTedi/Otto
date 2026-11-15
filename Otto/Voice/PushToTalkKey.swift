@@ -11,7 +11,9 @@ import CoreGraphics
 //     counts as push-to-talk (`onPress`); Fn+← or ⌃⇧N never start a recording;
 //   • any other key while waiting → not push-to-talk (nothing happens);
 //   • any other key while recording → `onOtherKey` (Esc cancels);
-//   • the key comes up → `onRelease`.
+//   • the key comes up → `onRelease`;
+//   • two quick taps → `onDoubleTap`: recording LOCKED, hands free; the next
+//     tap → `onLockedTap` (finish), Esc cancels (Marcello, 2026-11-15).
 //
 // Needs the Input Monitoring permission (CGPreflightListenEventAccess). Fn is
 // the default, as in Wispr Flow; macOS may also bind 🌐 to emoji or
@@ -66,9 +68,20 @@ final class PushToTalkKey {
     var onRelease: () -> Void = {}
     /// Another key while recording: its keycode (Esc = 53 cancels).
     var onOtherKey: (Int64) -> Void = { _ in }
+    /// Two taps in quick succession.
+    var onDoubleTap: () -> Void = {}
+    /// The key tapped while a locked recording runs.
+    var onLockedTap: () -> Void = {}
+    /// Set by PushToTalkDictation while a locked recording runs.
+    var isLocked = false
 
     /// How long the key must be held alone before it counts.
     private let holdDelay: TimeInterval = 0.25
+    /// The most time between the first tap's release and the second press.
+    private let doubleTapWindow: TimeInterval = 0.35
+    private var lastTap: Date?
+    /// The press was a tap's job (lock, finish): its release means nothing.
+    private var swallowRelease = false
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -120,6 +133,8 @@ final class PushToTalkKey {
         pending = nil
         if isActive { isActive = false; onRelease() }
         isDown = false
+        lastTap = nil
+        swallowRelease = false
     }
 
     // The tap's C callback: runs on the main run loop, so hop straight in.
@@ -138,7 +153,8 @@ final class PushToTalkKey {
             // macOS turns a slow tap off; turn it back on.
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown:
-            if isActive { onOtherKey(keyCode) }
+            lastTap = nil
+            if isActive || isLocked { onOtherKey(keyCode) }
             else if isDown { pending?.cancel(); pending = nil }   // a chord, not push-to-talk
         case .flagsChanged:
             // Fn has no keycode of its own worth trusting; the right-hand
@@ -147,6 +163,17 @@ final class PushToTalkKey {
             let down = flags.contains(key.flag)
             if down, !isDown {
                 isDown = true
+                if isLocked {
+                    swallowRelease = true
+                    onLockedTap()
+                    return
+                }
+                if let last = lastTap, Date().timeIntervalSince(last) < doubleTapWindow {
+                    lastTap = nil
+                    swallowRelease = true
+                    onDoubleTap()
+                    return
+                }
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, self.isDown, !self.isActive else { return }
                     self.isActive = true
@@ -156,9 +183,13 @@ final class PushToTalkKey {
                 DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay, execute: work)
             } else if !down, isDown {
                 isDown = false
+                if swallowRelease { swallowRelease = false; return }
+                // Released before the hold counted, with no chord: a tap.
+                let wasTap = !isActive && pending != nil
                 pending?.cancel()
                 pending = nil
                 if isActive { isActive = false; onRelease() }
+                else if wasTap { lastTap = Date() }
             } else if down, isDown, !isActive {
                 // Another modifier joined the held key: a chord.
                 let others: CGEventFlags = [.maskShift, .maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn]

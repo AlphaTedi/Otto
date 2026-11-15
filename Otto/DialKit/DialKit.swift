@@ -112,7 +112,7 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
-    case pttRecording, pttTranscribing, pttReady, pttNotice, pttSettings
+    case pttRecording, pttLocked, pttTranscribing, pttReady, pttNotice, pttSettings
     case voiceDictations, voiceMeetings, voiceEmpty
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
@@ -126,7 +126,7 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
-        case .pttRecording, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
+        case .pttRecording, .pttLocked, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
              .voiceDictations, .voiceMeetings, .voiceEmpty:
             return "Dictation"
         case .featureTour, .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
@@ -155,6 +155,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .settings: return "Settings › AI"
         case .updateAvailable: return "Update available: Dismiss / Update"
         case .pttRecording: return "Hold to talk: recording (notch closed)"
+        case .pttLocked: return "Double-tap: locked recording, ✕ and ✓"
         case .pttTranscribing: return "Released: transcribing"
         case .pttReady: return "Nowhere to paste: Copy card"
         case .pttNotice: return "Notice in the band (nothing heard)"
@@ -238,7 +239,7 @@ enum DialStager {
         let notch = NotchController.shared
         // Clearing the last state can let the notch's auto-close slip in
         // after the new one opened it: ask again a beat later.
-        if ![.recordingClosed, .transcribingClosed, .settings, .pttRecording, .pttTranscribing,
+        if ![.recordingClosed, .transcribingClosed, .settings, .pttRecording, .pttLocked, .pttTranscribing,
              .pttNotice, .pttSettings].contains(state) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
@@ -319,6 +320,10 @@ enum DialStager {
             notch.forceCollapse()
             PushToTalkDictation.shared.stage(state == .pttRecording ? .recording(since: Date())
                 : state == .pttTranscribing ? .transcribing : .notice(L10n.t("voice.err.nothingHeard.short")))
+        case .pttLocked:
+            toBrowsing()
+            notch.forceCollapse()
+            PushToTalkDictation.shared.stage(.recording(since: Date()), locked: true)
         case .pttReady:
             toBrowsing()
             PushToTalkDictation.shared.stage(.ready("Can you move the design review to Thursday afternoon? Friday doesn't work for Anna."))

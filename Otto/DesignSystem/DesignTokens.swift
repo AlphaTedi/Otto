@@ -131,6 +131,8 @@ enum DSColor {
     /// must hold even if that environment is ever lost.
     static let onNotchSurface = Color.white
     static let onNotchSurfaceMuted = Color.white.opacity(0.75)
+    /// The silhouette itself, for a glyph cut out of a white disc on it.
+    static let notchSurface = Color.black
 
     /// A field that sits IN a panel — the new-section name box. The same
     /// idea as the creation bar's well (which varies with hover and focus and

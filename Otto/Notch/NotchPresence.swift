@@ -103,6 +103,9 @@ enum NotchPresenceState: Equatable {
     /// Push-to-talk is recording (PushToTalkDictation): the dot and the real
     /// input levels.
     case dictating
+    /// Push-to-talk locked by a double tap: a band under the housing with ✕,
+    /// the levels and ✓.
+    case dictatingLocked
     /// A short word in the band: nothing heard, the mic is busy…
     case notice(String)
 
@@ -111,7 +114,7 @@ enum NotchPresenceState: Equatable {
     /// setting says — Otto listening must never be invisible.
     var isActivity: Bool {
         switch self {
-        case .recording, .wrappingUp, .dictating, .notice: return true
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice: return true
         default: return false
         }
     }
@@ -209,7 +212,7 @@ final class NotchPresence: ObservableObject {
         // Push-to-talk, after a meeting (which always wins the band).
         let dictation: NotchPresenceState?
         switch PushToTalkDictation.shared.phase {
-        case .recording: dictation = .dictating
+        case .recording: dictation = PushToTalkDictation.shared.isLocked ? .dictatingLocked : .dictating
         case .transcribing: dictation = .wrappingUp
         case .notice(let text): dictation = .notice(text)
         case .idle, .ready: dictation = nil
@@ -264,6 +267,7 @@ extension NotchPresenceState {
             return "recording(since=\(since))"
         case .wrappingUp: return "wrappingUp"
         case .dictating: return "dictating"
+        case .dictatingLocked: return "dictatingLocked"
         case .notice(let text): return "notice(\(text))"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
@@ -319,7 +323,7 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
-        case .recording, .wrappingUp, .dictating, .notice:
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice:
             // Drawn in the band below instead (NotchActivityView).
             EmptyView()
         case .countdown(let countdown):
@@ -348,7 +352,7 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
-        case .recording, .wrappingUp, .dictating, .notice:
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice:
             EmptyView()
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
@@ -394,10 +398,12 @@ struct NotchActivityView: View {
     /// 36 left a gap, 24 touched the edge).
     static let wingWidth: CGFloat = DSSize.controlSM
 
-    /// Notices take the band; everything else, the wings.
+    /// Notices and a locked dictation take the band; the rest, the wings.
     static func usesBand(_ state: NotchPresenceState) -> Bool {
-        if case .notice = state { return true }
-        return false
+        switch state {
+        case .notice, .dictatingLocked: return true
+        default: return false
+        }
     }
 
     /// How much wider than the housing the silhouette grows.
@@ -407,7 +413,10 @@ struct NotchActivityView: View {
 
     var body: some View {
         Group {
-            if case .notice(let text) = state {
+            if state == .dictatingLocked {
+                LockedDictationBar()
+                    .frame(height: Self.bandHeight)
+            } else if case .notice(let text) = state {
                 Text(text)
                     .font(DSType.label)
                     .foregroundStyle(DSColor.onNotchSurface)
@@ -449,6 +458,34 @@ struct NotchActivityView: View {
             DSLiveWaveform(bars: 4, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.l)
                 .fixedSize()
         }
+    }
+}
+
+/// A locked dictation's band (Marcello, 2026-11-15): ✕ on the left, the
+/// live levels in the middle, ✓ in white on the right. Drawn only — the
+/// clicks are read by NotchController against each half, because the closed
+/// notch never activates and a SwiftUI button there would need two clicks.
+private struct LockedDictationBar: View {
+    @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
+    private static let disc: CGFloat = DSSize.controlSM
+
+    var body: some View {
+        HStack(spacing: DSSpace.l) {
+            OttoIcon("xmark", pointSize: 11)
+                .foregroundStyle(DSColor.onNotchSurface)
+                .frame(width: Self.disc, height: Self.disc)
+                .background(Circle().fill(DSColor.onNotchSurface.opacity(0.22)))
+                .accessibilityLabel(L10n.t("voice.close"))
+            DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface)
+                .frame(maxWidth: .infinity)
+                .frame(height: DSSpace.xxl)
+            OttoIcon("checkmark", pointSize: 11)
+                .foregroundStyle(DSColor.notchSurface)
+                .frame(width: Self.disc, height: Self.disc)
+                .background(Circle().fill(DSColor.onNotchSurface))
+                .accessibilityLabel(L10n.t("dictation.finish"))
+        }
+        .padding(.horizontal, DSSpace.xs)
     }
 }
 

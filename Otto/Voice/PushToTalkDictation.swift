@@ -31,6 +31,8 @@ final class PushToTalkDictation: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
+    /// Double-tapped: recording hands-free until a tap, ✓ or ✕ / Esc.
+    @Published private(set) var isLocked = false
     /// Its own recorder: levels for the band's waveform.
     let transcriber = VoiceTranscriber()
 
@@ -49,6 +51,8 @@ final class PushToTalkDictation: ObservableObject {
         key.onPress = { PushToTalkDictation.shared.begin() }
         key.onRelease = { PushToTalkDictation.shared.end() }
         key.onOtherKey = { code in if code == 53 { PushToTalkDictation.shared.cancel() } }
+        key.onDoubleTap = { PushToTalkDictation.shared.beginLocked() }
+        key.onLockedTap = { PushToTalkDictation.shared.end() }
         // Cheap to call often (Settings polls it): a running tap is only
         // touched when the key itself changed.
         if !key.isRunning { key.start(key: settings.dictationKey) }
@@ -77,8 +81,16 @@ final class PushToTalkDictation: ObservableObject {
         }
     }
 
+    /// Two taps: the same recording, with no key to hold — the band under the
+    /// notch shows ✕ and ✓.
+    func beginLocked() {
+        begin()
+        if isRecording { setLocked(true) }
+    }
+
     func end() {
         guard case .recording = phase else { return }
+        setLocked(false)
         set(.transcribing)
         Task {
             guard await starting?.value ?? false else { set(.idle); return }
@@ -89,6 +101,7 @@ final class PushToTalkDictation: ObservableObject {
 
     func cancel() {
         guard case .recording = phase else { return }
+        setLocked(false)
         Task {
             _ = await starting?.value
             _ = transcriber.stop()
@@ -143,6 +156,15 @@ final class PushToTalkDictation: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
+    private func setLocked(_ locked: Bool) {
+        guard locked != isLocked else { return }
+        withAnimation(Motion.contentHug) { isLocked = locked }
+        PushToTalkKey.shared.isLocked = locked
+        // ✕ and ✓ live on the CLOSED notch: it takes clicks while they show.
+        NotchController.shared.setClosedNotchTakesClicks(locked)
+        NotchPresence.shared.recompute()
+    }
+
     private func set(_ next: Phase) {
         let wasReady = isReady
         withAnimation(Motion.contentHug) { phase = next }
@@ -171,9 +193,10 @@ final class PushToTalkDictation: ObservableObject {
 
     #if DEBUG || OTTO_LAB
     /// The dial kit's staged phases, without a microphone.
-    func stage(_ phase: Phase) {
+    func stage(_ phase: Phase, locked: Bool = false) {
         dismissWork?.cancel()
         set(phase)
+        setLocked(locked)
     }
 
     /// The harness: as if the key were released with `text` heard, into the

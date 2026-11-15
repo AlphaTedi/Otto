@@ -662,7 +662,7 @@ class NotchController: ObservableObject {
             // Revoke key status + stop intercepting mouse events
             (panel as? NotchPanel)?.allowKey = false
             panel?.resignKey()
-            panel?.ignoresMouseEvents = true
+            panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
 
             // Day-old completions move to the Markdown archive on the way
             // OUT, never while the panel is open — rows silently vanishing
@@ -727,7 +727,15 @@ class NotchController: ObservableObject {
         // Revoke key status + stop intercepting mouse events
         (panel as? NotchPanel)?.allowKey = false
         panel?.resignKey()
-        panel?.ignoresMouseEvents = true
+        panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
+    }
+
+    /// A locked dictation's ✕ and ✓ sit on the closed notch: while they show
+    /// the panel takes clicks — only on the drawn shape (NotchHostingView's
+    /// hitTest), so everything around it still reaches the apps beneath.
+    func setClosedNotchTakesClicks(_ takes: Bool) {
+        guard state != .expanded else { return }
+        panel?.ignoresMouseEvents = !takes
     }
 
     // MARK: - Right-Click Context Menu
@@ -1027,7 +1035,7 @@ class NotchController: ObservableObject {
             withAnimation(NotchAnimation.collapse) {
                 state = .idle
             }
-            panel?.ignoresMouseEvents = true
+            panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
         } else if !inZone && state == .idle {
             hoverTask?.cancel()
         }
@@ -1060,6 +1068,12 @@ class NotchController: ObservableObject {
                 return
             }
             handleOutsideClick(location)
+            return
+        }
+        // A locked dictation: the left half of the notch is ✕, the right ✓.
+        if PushToTalkDictation.shared.isLocked, onNotch {
+            if location.x < visibleShapeScreenRect().midX { PushToTalkDictation.shared.cancel() }
+            else { PushToTalkDictation.shared.end() }
             return
         }
         switch state {
@@ -1149,6 +1163,11 @@ class NotchController: ObservableObject {
     ///
     /// Same single geometry source as the renderer, so the hit region and the
     /// visible shape cannot drift apart.
+    /// The band a locked dictation hangs under the housing (✕ and ✓).
+    private var lockedBand: CGFloat {
+        PushToTalkDictation.shared.isLocked ? NotchActivityView.bandHeight : 0
+    }
+
     func visibleShapeScreenRect() -> NSRect {
         guard let screen = notchScreen else { return .zero }
         let notchRect = calculateNotchRect(screen: screen)
@@ -1160,10 +1179,10 @@ class NotchController: ObservableObject {
         switch state {
         case .idle:
             width = notchSize.width + fillet * 2
-            height = notchSize.height + Self.cursorApron
+            height = notchSize.height + lockedBand + Self.cursorApron
         case .hovering:
             width = notchSize.width + 28 + fillet * 2
-            height = notchSize.height + 6 + Self.cursorApron
+            height = notchSize.height + 6 + lockedBand + Self.cursorApron
         case .expanded:
             switch AppState.shared.notchLayout {
             case .panels:
