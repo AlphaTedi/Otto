@@ -99,7 +99,7 @@ final class DialKit {
 /// The states, in the order a person meets them.
 enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
-    case offer, recordingNote, recordingClosed, recordingMicOnly, summarizing, finished, summaryFailed
+    case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
     case updateAvailable, updateDownloading, updateProgress, updateInstalling
 
@@ -109,7 +109,7 @@ enum DialState: String, CaseIterable, Identifiable {
         switch self {
         case .micRest, .listening, .finishing, .listeningError, .dictationNoAI, .sorting, .proposals, .sortFailed:
             return "Talk to Otto"
-        case .offer, .recordingNote, .recordingClosed, .recordingMicOnly, .summarizing, .finished, .summaryFailed:
+        case .offer, .recordingNote, .recordingClosed, .recordingMicOnly, .transcribingClosed, .summarizing, .finished, .summaryFailed:
             return "Meeting notetaker"
         case .settings:
             return "Connection"
@@ -132,6 +132,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .recordingNote: return "Recording, in the meeting note"
         case .recordingClosed: return "Recording, notch closed"
         case .recordingMicOnly: return "Recording, microphone only"
+        case .transcribingClosed: return "Transcribing, notch closed"
         case .summarizing: return "Writing the summary…"
         case .finished: return "Finished: summary, to-dos, transcript"
         case .summaryFailed: return "Summary failed"
@@ -211,7 +212,7 @@ enum DialStager {
         let notch = NotchController.shared
         // Clearing the last state can let the notch's auto-close slip in
         // after the new one opened it: ask again a beat later.
-        if state != .recordingClosed && state != .settings {
+        if state != .recordingClosed && state != .transcribingClosed && state != .settings {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
         switch state {
@@ -263,6 +264,9 @@ enum DialStager {
         case .recordingClosed:
             guard let note = openDemoMeeting(fresh: true) else { return }
             MeetingRecorder.shared.stage(recording: note, live: sampleLive)
+            notch.forceCollapse()
+        case .transcribingClosed:
+            MeetingRecorder.shared.stage(recording: nil, wrappingUp: true)
             notch.forceCollapse()
         case .summarizing:
             guard let note = openDemoMeeting(fresh: true) else { return }

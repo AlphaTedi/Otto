@@ -174,8 +174,10 @@ struct VoiceMicButton: View {
         // wheel sits inside a button, not loose in the row (2026-11-13).
         // While recording it is glass — red-cast for stop, clear while the
         // words come back (2026-11-13).
+        // Round while recording, like the ✕ across the row (2026-11-15).
         .buttonStyle(DSButtonStyle(variant: dictation.isListening ? .glass : .ghost,
                                    size: dictation.isRecording ? .sm : .md, square: true,
+                                   circle: dictation.isListening,
                                    glassTint: dictation.isListening && !dictation.isFinishing ? DSColor.recording : nil))
         .frame(width: DSSize.controlMD, height: DSSize.controlMD)
         // Not `.disabled`: that dimmed the wheel to nearly nothing.
@@ -194,17 +196,21 @@ struct VoiceListeningCard: View {
 
     var body: some View {
         if let error = dictation.error, !dictation.isRecording {
-            HStack(spacing: DSSpace.m) {
+            // The ✕ in the top-right corner, as far from the top as from the
+            // right, on the mic's axis above it (2026-11-15).
+            let inset = NotchContainerMetrics.rowPadding + NotchContainerMetrics.box / 2 - DSSize.controlXS / 2
+            HStack(alignment: .top, spacing: DSSpace.m) {
                 Text(error)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, DSSpace.l)
                 Spacer(minLength: DSSpace.m)
                 AIBannerCloseButton { dictation.cancel() }
+                    .padding(.top, inset)
             }
             .font(DSType.meta)
             .foregroundStyle(palette.textSecondary)
             .padding(.leading, DSSpace.xl)
-            .padding(.trailing, DSSpace.m)
-            .padding(.vertical, DSSpace.l)
+            .padding(.trailing, inset)
             // Liquid Glass, like everything that floats in the notch.
             .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.row)))
             // As far from the row above as from the to-do below.

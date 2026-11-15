@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - The update banner, over the dock's section bar
@@ -8,7 +9,7 @@ import SwiftUI
 // and follows the download and the install with a bar, until Otto relaunches.
 //
 // After reui's alert (c-alert-3: icon, title, line, actions), with Otto's
-// rounder corners and more air inside; plain, no icon (2026-11-13),
+// rounder corners and more air inside, Otto's app icon on the left,
 // on the dock's Liquid Glass.
 
 struct UpdateAlertCard: View {
@@ -18,6 +19,12 @@ struct UpdateAlertCard: View {
     var body: some View {
         if updates.showsBanner {
             HStack(alignment: .center, spacing: DSSpace.l) {
+                // Otto's own icon: whose update this is (2026-11-15).
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: DSSize.controlXL, height: DSSize.controlXL)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DSSpace.xs) {
                     Text(title)
                         .font(DSType.label)
@@ -58,7 +65,7 @@ struct UpdateAlertCard: View {
                 }
             }
             .padding(.vertical, DSSpace.l)
-            .padding(.leading, DSSpace.xxl)
+            .padding(.leading, DSSpace.l)
             .padding(.trailing, DSSpace.l)
             .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.menu)))
             .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")

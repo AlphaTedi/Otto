@@ -22,6 +22,9 @@ final class MeetingRecorder: ObservableObject {
     @Published private(set) var error: String?
     /// The summary is being written.
     @Published private(set) var isSummarizing = false
+    /// From Stop until the transcript and the summary are written: the
+    /// closed notch's "Transcribing" band (NotchActivityView).
+    @Published private(set) var isWrappingUp = false
     /// False when only the microphone could be captured.
     @Published private(set) var hearsOthers = false
 
@@ -170,10 +173,15 @@ final class MeetingRecorder: ObservableObject {
         withAnimation(Motion.contentHug) {
             noteID = nil
             startedAt = nil
+            isWrappingUp = true
         }
         NotchPresence.shared.recompute()
         // The last words of each stream arrive a beat after the audio ends.
         Task {
+            defer {
+                isWrappingUp = false
+                NotchPresence.shared.recompute()
+            }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             let transcript = Self.merge(mine: mine?.snapshot ?? [], theirs: theirs?.snapshot ?? [],
                                         hearsOthers: theirs != nil)
@@ -256,8 +264,9 @@ final class MeetingRecorder: ObservableObject {
     /// The dial kit's staged states (Otto/DialKit): the UI of a recording
     /// without a microphone, a call or a model.
     func stage(recording note: UUID?, live: String = "", hearsOthers: Bool = true,
-               summarizing: Bool = false, error: String? = nil) {
+               summarizing: Bool = false, wrappingUp: Bool = false, error: String? = nil) {
         withAnimation(Motion.contentHug) {
+            isWrappingUp = wrappingUp
             noteID = note
             startedAt = note == nil ? nil : Date().addingTimeInterval(-754)
             liveText = live

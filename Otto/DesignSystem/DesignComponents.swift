@@ -418,6 +418,8 @@ struct DSRecordingDot: View {
 struct DSLiveWaveform: View {
     var bars = 4
     var tint: Color = DSColor.recording
+    /// The tallest a bar gets.
+    var height: CGFloat = DSSpace.l
 
     private static let barWidth: CGFloat = 2.5
 
@@ -425,22 +427,36 @@ struct DSLiveWaveform: View {
 
     private var inspectedBody: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: Motion.isReduced)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
             GeometryReader { proxy in
-                HStack(alignment: .center, spacing: DSSpace.xxs) {
+                let t = context.date.timeIntervalSinceReferenceDate
+                HStack(alignment: .center, spacing: gap(in: proxy.size.width)) {
                     ForEach(0..<bars, id: \.self) { i in
-                        let phase = t * (3.1 + Double(i) * 0.7) + Double(i) * 1.3
-                        let level = Motion.isReduced ? 0.6 : 0.35 + 0.65 * abs(sin(phase) * cos(phase * 0.37))
                         Capsule()
                             .fill(tint)
-                            .frame(width: Self.barWidth, height: max(Self.barWidth, proxy.size.height * level))
+                            .frame(width: Self.barWidth,
+                                   height: max(Self.barWidth, proxy.size.height * Self.level(bar: i, at: t)))
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .frame(width: CGFloat(bars) * Self.barWidth + CGFloat(bars - 1) * DSSpace.xxs, height: DSSpace.l)
+        .frame(minWidth: CGFloat(bars) * Self.barWidth + CGFloat(bars - 1) * DSSpace.xxs)
+        .frame(height: height)
         .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+
+    /// The bars spread over the width they are given.
+    private func gap(in width: CGFloat) -> CGFloat {
+        let free = width - CGFloat(bars) * Self.barWidth
+        return max(DSSpace.xxs, free / CGFloat(max(1, bars - 1)))
+    }
+
+    /// Each bar on its own two-speed beat, so the row never repeats visibly.
+    private static func level(bar i: Int, at t: TimeInterval) -> CGFloat {
+        if Motion.isReduced { return 0.6 }
+        let phase: Double = t * (3.1 + Double(i % 7) * 0.7) + Double(i) * 1.3
+        let wave: Double = abs(sin(phase) * cos(phase * 0.37))
+        return CGFloat(0.35 + 0.65 * wave)
     }
 }
 

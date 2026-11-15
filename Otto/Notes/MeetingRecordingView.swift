@@ -209,7 +209,8 @@ struct CallAppIcon: View {
                     .background(DSShape.squircle(DSRadius.button).fill(palette.hairline))
             }
         }
-        .frame(width: DSSize.controlMD, height: DSSize.controlMD)
+        // 40: it is the card's one picture (2026-11-15).
+        .frame(width: DSSize.controlXL, height: DSSize.controlXL)
         .accessibilityLabel(call.appName)
     }
 

@@ -263,19 +263,29 @@ struct AIProposalsCard: View {
         }
     }
 
+    /// Every line in the box is as tall as the first row, so they read as
+    /// one list (Marcello, 2026-11-15: 38 against 32 looked staggered).
+    private var lineHeight: CGFloat { NotchContainerMetrics.rowMinHeight }
+
+    /// A ✕ on the line's right sits on the mic's axis above it: the mic is
+    /// centred on the checkbox column's mirror, `rowInset + box/2` in.
+    private var closeTrailing: CGFloat { rowInset + NotchContainerMetrics.box / 2 - DSSize.controlXS / 2 }
+
     @ViewBuilder
     private var boxedBody: some View {
-        VStack(alignment: .leading, spacing: DSSpace.xxs) {
+        VStack(alignment: .leading, spacing: 0) {
             switch proposals.phase {
             case .working:
-                HStack(spacing: DSSpace.m) {
+                // The wheel in the checkbox column, the words in the titles'.
+                HStack(spacing: NotchContainerMetrics.rowGap) {
                     ProgressView().controlSize(.small)
+                        .frame(width: NotchContainerMetrics.box, height: NotchContainerMetrics.box)
                     Text(L10n.t("ai.findingTodos"))
                 }
                 .font(DSType.meta)
                 .foregroundStyle(palette.textTertiary)
                 .padding(.leading, rowInset)
-                .frame(minHeight: DSSize.control)
+                .frame(minHeight: lineHeight)
             case .failed(let message):
                 HStack(spacing: DSSpace.m) {
                     Text(message)
@@ -285,8 +295,9 @@ struct AIProposalsCard: View {
                 .font(DSType.meta)
                 .foregroundStyle(palette.textSecondary)
                 .padding(.leading, rowInset)
-                .padding(.trailing, DSSpace.s)
-                .frame(minHeight: DSSize.control)
+                // As far from the right edge as from the bottom one.
+                .padding(.trailing, closeTrailing)
+                .frame(minHeight: lineHeight)
             case .ready:
                 rows
                 footer
@@ -294,7 +305,7 @@ struct AIProposalsCard: View {
                 EmptyView()
             }
         }
-        .padding(.bottom, DSSpace.m)
+        .padding(.bottom, proposals.phase == .ready ? DSSpace.m : 0)
         .transition(DSTransition.fade)
     }
 
@@ -308,9 +319,8 @@ struct AIProposalsCard: View {
     private var footer: some View {
         VStack(spacing: DSSpace.l) {
             // The choice stands apart from the suggestions (2026-11-13).
+            // Edge to edge of the box.
             Rectangle().fill(DSColor.divider).frame(height: DSSize.hairline)
-                .padding(.leading, rowInset)
-                .padding(.trailing, DSSpace.m)
             footerButtons
         }
         .padding(.top, DSSpace.m)
@@ -330,8 +340,9 @@ struct AIProposalsCard: View {
             }
             .disabled(proposals.includedCount == 0)
         }
-        .padding(.leading, rowInset - DSSpace.s)
-        .padding(.trailing, DSSpace.m)
+        // Mirror images: Discard's hover chip as far from the left edge as
+        // Add from the right.
+        .padding(.horizontal, DSSpace.m)
     }
 
     @ViewBuilder
@@ -385,7 +396,7 @@ struct AIProposalsCard: View {
         }
         .padding(.leading, boxed ? rowInset : DSSpace.s)
         .padding(.trailing, boxed ? DSSpace.m : DSSpace.s)
-        .frame(minHeight: DSSize.control + DSSpace.xs)
+        .frame(minHeight: boxed ? lineHeight : DSSize.control + DSSpace.xs)
         .dsRowBackground(hover: false, focused: focused)
         .contentShape(Rectangle())
         .onTapGesture {

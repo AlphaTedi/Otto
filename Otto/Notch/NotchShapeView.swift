@@ -121,7 +121,7 @@ struct NotchShapeView: View {
         guard state == .idle || state == .hovering else { return nil }
         // Recording shows whatever the presence setting says: Otto listening
         // must never be invisible.
-        if case .recording = presence.state { return presence.state }
+        if presence.state.isActivity { return presence.state }
         guard showNotchPresence else { return nil }
         // `.resting` draws NOTHING and adds NOTHING. A closed notch with
         // nothing coming up is just the notch — the resting glyph made it
@@ -146,7 +146,15 @@ struct NotchShapeView: View {
     private static let presenceWingWidth: CGFloat = 53
 
     private var presenceExtraWidth: CGFloat {
-        presenceState == nil ? 0 : Self.presenceWingWidth * 2
+        guard let presenceState else { return 0 }
+        return presenceState.isActivity ? NotchActivityView.extraWidth : Self.presenceWingWidth * 2
+    }
+
+    /// The band a recording grows below the housing (NotchActivityView). The
+    /// countdown never adds height (2026-08-18); a recording does, by
+    /// Marcello's own design (2026-11-15).
+    private var activityBand: CGFloat {
+        presenceState?.isActivity == true ? NotchActivityView.bandHeight : 0
     }
 
     private var currentWidth: CGFloat { width(for: state) }
@@ -170,8 +178,8 @@ struct NotchShapeView: View {
         // vertically, which reads as a bar hanging into the desktop rather
         // than as the notch itself (Marcello, 2026-08-18). It widens, and
         // only as far as its content needs.
-        case .idle:      return notchSize.height
-        case .hovering:  return notchSize.height + 6
+        case .idle:      return notchSize.height + activityBand
+        case .hovering:  return notchSize.height + 6 + activityBand
         case .expanded:  return expandedSize.height + extraExpandedHeight
         }
     }
@@ -278,7 +286,13 @@ struct NotchShapeView: View {
             // edge — so it sits exactly between the two, which is only tight
             // because the wing is barely wider than the content.
             .overlay(alignment: .top) {
-                if let presenceState {
+                if let presenceState, presenceState.isActivity {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: currentHeight - NotchActivityView.bandHeight)
+                        NotchActivityView(state: presenceState)
+                    }
+                    .frame(width: currentWidth - currentFilletRadius * 2, height: currentHeight)
+                } else if let presenceState {
                     // The shape's INNER rect: full silhouette height, and the
                     // width between its two straight sides (the fillet eats a
                     // radius off each). Anchoring inside this is what makes
@@ -292,6 +306,7 @@ struct NotchShapeView: View {
                            height: notchSize.height)
                 }
             }
+            .animation(NotchAnimation.contentHug, value: activityBand)
             .animation(NotchAnimation.contentHug, value: presenceExtraWidth)
             .animation(NotchAnimation.hintFade, value: presence.state)
 

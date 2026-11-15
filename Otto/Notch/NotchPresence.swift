@@ -97,6 +97,19 @@ enum NotchPresenceState: Equatable {
     /// running time, over anything else — you must always see that Otto is
     /// listening.
     case recording(since: Date)
+    /// The recording has stopped and the transcript and summary are being
+    /// written: "Transcribing", with Otto's eyes moving.
+    case wrappingUp
+
+    /// Recording or wrapping up: the closed notch grows a band below the
+    /// camera housing to show it (NotchActivityView), whatever the presence
+    /// setting says — Otto listening must never be invisible.
+    var isActivity: Bool {
+        switch self {
+        case .recording, .wrappingUp: return true
+        default: return false
+        }
+    }
 
     struct Countdown: Equatable {
         /// nil for a plain to-do — nothing hosts it.
@@ -184,6 +197,10 @@ final class NotchPresence: ObservableObject {
             if next != state { withAnimation(NotchAnimation.contentHug) { state = next } }
             return
         }
+        if MeetingRecorder.shared.isWrappingUp {
+            if state != .wrappingUp { withAnimation(NotchAnimation.contentHug) { state = .wrappingUp } }
+            return
+        }
         let calendar = CalendarStore.shared
         var best: NotchPresenceState.Countdown?
 
@@ -228,6 +245,7 @@ extension NotchPresenceState {
         case .resting: return "resting"
         case .recording(let since):
             return "recording(since=\(since))"
+        case .wrappingUp: return "wrappingUp"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
                  + "label='\(c.label)' minutes=\(c.minutes))"
@@ -282,8 +300,8 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
-        case .recording:
-            // The waveform on the right says it all (DSLiveWaveform).
+        case .recording, .wrappingUp:
+            // Drawn in the band below instead (NotchActivityView).
             EmptyView()
         case .countdown(let countdown):
             if let platform = countdown.platform, let brand = platform.brandName {
@@ -311,10 +329,8 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
-        case .recording:
-            // A small moving waveform, not the running time (2026-11-13).
-            DSLiveWaveform()
-                .transition(.opacity)
+        case .recording, .wrappingUp:
+            EmptyView()
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
             // the descender, which left the dot sitting low beside "now".
@@ -336,5 +352,43 @@ struct NotchPresenceView: View {
             }
             .transition(.opacity)
         }
+    }
+}
+
+/// The band the closed notch grows below the camera housing while a meeting
+/// is recorded — a red dot and a moving waveform — and while it is written up
+/// afterwards — a spinner, "Transcribing" and Otto's eyes (Marcello,
+/// 2026-11-15). The running time told nobody anything.
+struct NotchActivityView: View {
+    let state: NotchPresenceState
+
+    /// The band's height under the housing.
+    static let bandHeight: CGFloat = DSSize.controlLG
+    /// How much wider than the housing the silhouette grows for it.
+    static let extraWidth: CGFloat = DSSize.controlXL * 2
+
+    var body: some View {
+        HStack(spacing: DSSpace.l) {
+            switch state {
+            case .wrappingUp:
+                ProgressView().controlSize(.small)
+                Text(L10n.t("presence.transcribing"))
+                    .font(DSType.label)
+                    .foregroundStyle(DSColor.onNotchSurface)
+                    .lineLimit(1)
+                Spacer(minLength: DSSpace.m)
+                OttoEyesLogo(color: DSColor.onNotchSurface)
+                    .frame(height: DSSpace.xl)
+            default:
+                DSRecordingDot()
+                DSLiveWaveform(bars: 24, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.xxl)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, DSSpace.xl)
+        .frame(height: Self.bandHeight)
+        .environment(\.colorScheme, .dark)
+        .transition(.opacity)
+        .allowsHitTesting(false)
     }
 }
