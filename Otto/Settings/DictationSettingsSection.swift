@@ -29,10 +29,6 @@ struct DictationSettingsSection: View {
             if app.settings.dictationKey == .fn && globeTaken {
                 HStack {
                     Spacer()
-                    Button(L10n.t("dictation.globeFix")) {
-                        GlobeKeyConflict.release()
-                        globeTaken = GlobeKeyConflict.isPresent
-                    }
                     Button(L10n.t("dictation.keyboardSettings")) {
                         open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
                     }

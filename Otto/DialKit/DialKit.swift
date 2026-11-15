@@ -91,7 +91,8 @@ final class DialKit {
                         + "tap=\(PushToTalkKey.shared.isRunning) key=\(AppState.shared.settings.dictationKey) "
                         + "enabled=\(AppState.shared.settings.dictationEnabled) ai=\(AIExperiment.isOn) "
                         + "phase=\(PushToTalkDictation.shared.phase) "
-                        + "globePress=\(GlobeKeyConflict.globePress) globeTwice=\(GlobeKeyConflict.dictationDoubleTap)\n"
+                        + "globePress=\(GlobeKeyConflict.globePress) globeTwice=\(GlobeKeyConflict.dictationDoubleTap) "
+                        + "intercepting=\(PushToTalkKey.shared.isIntercepting) fnEvents=\(PushToTalkKey.shared.fnEvents)\n"
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                 } else if command.hasPrefix("ptt-text ") {
                     // As if the key were released having heard this text.

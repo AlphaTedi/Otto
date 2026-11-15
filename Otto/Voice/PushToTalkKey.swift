@@ -91,6 +91,13 @@ final class PushToTalkKey {
     private var pending: DispatchWorkItem?
 
     var isRunning: Bool { tap != nil }
+    /// The tap can swallow events (an active HID tap, with Accessibility):
+    /// the Fn key's own presses never reach macOS, so its dictation, emoji
+    /// and input-source switch stay quiet while Otto owns the key.
+    private(set) var isIntercepting = false
+    /// Fn presses seen, for `ptt-status`.
+    private(set) var fnEvents = 0
+    private var fnWasDown = false
 
     /// Input Monitoring, without asking.
     static var hasPermission: Bool { CGPreflightListenEventAccess() }
@@ -104,10 +111,21 @@ final class PushToTalkKey {
     func start(key: DictationKey) {
         self.key = key
         guard tap == nil, Self.hasPermission else { return }
-        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-                                          options: .listenOnly, eventsOfInterest: CGEventMask(mask),
-                                          callback: Self.callback, userInfo: nil) else { return }
+        let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue))
+        // macOS keeps 🌐 for itself too (double press = Apple's dictation)
+        // and writing its preferences does not reach the running system
+        // (2026-11-15). So the first choice is to catch Fn before macOS
+        // does: an active tap at the HID level, which needs Accessibility.
+        // Without it, listen only — Otto still works, alongside macOS.
+        let active = TextTarget.hasPermission
+            ? CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                eventsOfInterest: mask, callback: Self.callback, userInfo: nil)
+            : nil
+        let created = active ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
+                                                  options: .listenOnly, eventsOfInterest: mask,
+                                                  callback: Self.callback, userInfo: nil)
+        guard let tap = created else { return }
+        isIntercepting = active != nil
         self.tap = tap
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -119,6 +137,7 @@ final class PushToTalkKey {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         tap = nil
         source = nil
+        isIntercepting = false
         reset()
     }
 
@@ -141,10 +160,24 @@ final class PushToTalkKey {
     private static let callback: CGEventTapCallBack = { _, type, event, _ in
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
-        MainActor.assumeIsolated {
-            PushToTalkKey.shared.handle(type: type, keyCode: keyCode, flags: flags)
+        let swallow = MainActor.assumeIsolated { () -> Bool in
+            let key = PushToTalkKey.shared
+            key.handle(type: type, keyCode: keyCode, flags: flags)
+            return key.shouldSwallow(type: type, flags: flags)
         }
-        return Unmanaged.passUnretained(event)
+        return swallow ? nil : Unmanaged.passUnretained(event)
+    }
+
+    /// The Fn key's own press and release (its flag flipping), when Otto
+    /// owns Fn and can intercept. Fn+← and the like are untouched: those are
+    /// key events carrying the flag, not flag changes.
+    private func shouldSwallow(type: CGEventType, flags: CGEventFlags) -> Bool {
+        guard type == .flagsChanged else { return false }
+        let fnDown = flags.contains(.maskSecondaryFn)
+        defer { fnWasDown = fnDown }
+        guard fnDown != fnWasDown else { return false }
+        fnEvents += 1
+        return isIntercepting && key == .fn
     }
 
     private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
@@ -227,37 +260,4 @@ enum GlobeKeyConflict {
     }
 
     static var isPresent: Bool { globePress || dictationDoubleTap }
-
-    /// Hands 🌐 to Otto, on the person's click (onboarding, Settings — never
-    /// on its own): "Press 🌐 key to" → Do Nothing, and Apple Dictation's
-    /// "Press 🌐 twice" shortcut → off. Apple Dictation itself stays, from
-    /// Edit › Start Dictation. The same keys System Settings writes; the shortcut is
-    /// applied by asking the system to re-read its hot keys.
-    static func release() {
-        let anyHost = kCFPreferencesAnyHost
-        let user = kCFPreferencesCurrentUser
-        if globePress {
-            let domain = "com.apple.HIToolbox" as CFString
-            CFPreferencesSetValue("AppleFnUsageType" as CFString, 0 as CFNumber, domain, user, anyHost)
-            CFPreferencesSynchronize(domain, user, anyHost)
-        }
-        if dictationDoubleTap {
-            let domain = "com.apple.symbolichotkeys" as CFString
-            let key = "AppleSymbolicHotKeys" as CFString
-            if var keys = CFPreferencesCopyValue(key, domain, user, anyHost) as? [String: Any],
-               var entry = keys["164"] as? [String: Any] {
-                entry["enabled"] = 0
-                keys["164"] = entry
-                CFPreferencesSetValue(key, keys as CFDictionary, domain, user, anyHost)
-                CFPreferencesSynchronize(domain, user, anyHost)
-            }
-        }
-        let activate = "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings"
-        if FileManager.default.isExecutableFile(atPath: activate) {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: activate)
-            task.arguments = ["-u"]
-            try? task.run()
-        }
-    }
 }

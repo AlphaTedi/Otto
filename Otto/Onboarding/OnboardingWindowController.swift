@@ -346,8 +346,6 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
             if !TextTarget.hasPermission { TextTarget.requestPermission() }
             return true
-        case (.permissions, "f") where AIExperiment.isOn && GlobeKeyConflict.isPresent:
-            GlobeKeyRow.fix(); return true
         default: return false
         }
     }
