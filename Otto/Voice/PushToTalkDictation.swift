@@ -49,7 +49,10 @@ final class PushToTalkDictation: ObservableObject {
         key.onPress = { PushToTalkDictation.shared.begin() }
         key.onRelease = { PushToTalkDictation.shared.end() }
         key.onOtherKey = { code in if code == 53 { PushToTalkDictation.shared.cancel() } }
-        if key.isRunning { key.change(to: settings.dictationKey) } else { key.start(key: settings.dictationKey) }
+        // Cheap to call often (Settings polls it): a running tap is only
+        // touched when the key itself changed.
+        if !key.isRunning { key.start(key: settings.dictationKey) }
+        else if key.key != settings.dictationKey { key.change(to: settings.dictationKey) }
     }
 
     // MARK: Flow

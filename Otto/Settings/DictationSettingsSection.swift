@@ -38,6 +38,13 @@ struct DictationSettingsSection: View {
                 PushToTalkKey.requestPermission()
                 open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
             }
+            if !listens {
+                // macOS applies Input Monitoring only to a freshly opened app.
+                HStack {
+                    Spacer()
+                    Button(String(format: L10n.t("dictation.reopen"), AppBuild.displayName)) { Self.relaunch() }
+                }
+            }
             permissionRow(title: L10n.t("dictation.accessibility"), hint: L10n.t("dictation.accessibilityHint"),
                           granted: pastes) {
                 TextTarget.requestPermission()
@@ -56,10 +63,14 @@ struct DictationSettingsSection: View {
             }
         } header: {
             Text(L10n.t("dictation.section"))
+        } footer: {
+            Text(String(format: L10n.t("dictation.permissionsFooter"), AppBuild.displayName))
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        // Live: System Settings is another app, so watch for the switch.
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             listens = PushToTalkKey.hasPermission
             pastes = TextTarget.hasPermission
+            PushToTalkDictation.shared.configure()
         }
     }
 
@@ -72,6 +83,16 @@ struct DictationSettingsSection: View {
             } else {
                 Button(L10n.t("dictation.grant")) { grant() }
             }
+        }
+    }
+
+    /// Quits and reopens this app (this copy only), so a new Input
+    /// Monitoring grant takes effect.
+    static func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
         }
     }
 
