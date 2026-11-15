@@ -241,9 +241,16 @@ struct DictationReadyCard: View {
                 dictation.dismiss()
             }
             .ottoTooltip(L10n.t("dictation.dismiss"), shortcut: "esc")
-            PrimaryActionButton(title: L10n.t("dictation.copy"), shortcutHint: "\u{23CE}", size: .xs) {
-                dictation.copyReady()
+            // The copy glyph says what it does; ⏎ lives in the tooltip
+            // (Marcello, 2026-11-16).
+            Button { dictation.copyReady() } label: {
+                HStack(spacing: DSSpace.xs) {
+                    DockIcon(.duplicate, size: 13)
+                    Text(L10n.t("dictation.copy")).lineLimit(1)
+                }
             }
+            .buttonStyle(DSButtonStyle(variant: .primary, size: .xs))
+            .ottoTooltip(L10n.t("dictation.copy"), shortcut: "\u{23CE}")
             .fixedSize()
         }
         .dsInspect("Dictation ready", "offer card")

@@ -529,7 +529,10 @@ struct DSWaveform: View {
                         .opacity(padded[index] < 0.04 ? 0.45 : 1)
                 }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+            // Centred: the bars fill every slot, so this only splits the
+            // leftover fraction of a slot evenly between the two ends
+            // (it all sat on the left — Marcello, 2026-11-16).
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
         }
         .animation(Motion.press, value: levels.count)
         .accessibilityLabel(L10n.t("voice.listening"))
