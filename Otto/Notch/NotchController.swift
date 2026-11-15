@@ -1178,7 +1178,7 @@ class NotchController: ObservableObject {
         let height: CGFloat
         switch state {
         case .idle:
-            width = notchSize.width + fillet * 2
+            width = notchSize.width + fillet * 2 + (lockedBand > 0 ? NotchActivityView.bandOutset * 2 : 0)
             height = notchSize.height + lockedBand + Self.cursorApron
         case .hovering:
             width = notchSize.width + 28 + fillet * 2

@@ -20,6 +20,18 @@ struct TextTarget {
     let pid: pid_t?
     /// The focused element looked like somewhere text can be typed.
     let isEditable: Bool
+    /// Accessibility could not say (no focused element, or only the window —
+    /// web views and Electron apps that keep their tree to themselves).
+    /// Pasted anyway, like Wispr Flow: ⌘V where nothing takes text does
+    /// nothing, and a missed paste into a real field was the worse failure
+    /// (Marcello, 2026-11-16). Only a known non-text focus (a Finder list…)
+    /// gets the Copy card.
+    var isUnknown = false
+    /// The focused element's role, for the trace.
+    var role: String?
+
+    /// Somewhere ⌘V should go.
+    var takesPaste: Bool { isEditable || isUnknown }
 
     /// Accessibility, without asking.
     static var hasPermission: Bool { AXIsProcessTrusted() }
@@ -42,16 +54,24 @@ struct TextTarget {
         if let pid = app?.processIdentifier { exposeTree(pid) }
         let system = AXUIElementCreateSystemWide()
         var focused: CFTypeRef?
-        let editable: Bool
+        var editable = false
+        var unknown = true
+        var role: String?
         if AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
            let element = focused, CFGetTypeID(element) == AXUIElementGetTypeID() {
-            editable = isTextInput(element as! AXUIElement) // swiftlint:disable:this force_cast
-        } else {
-            editable = false
+            let el = element as! AXUIElement // swiftlint:disable:this force_cast
+            role = string(el, kAXRoleAttribute)
+            editable = isTextInput(el)
+            unknown = !editable && Self.opaqueRoles.contains(role ?? "")
         }
+        // The desktop and Finder windows never take a dictation.
+        if app?.bundleIdentifier == "com.apple.finder", !editable { unknown = false }
         return TextTarget(appName: app?.localizedName, bundleID: app?.bundleIdentifier,
-                          pid: app?.processIdentifier, isEditable: editable)
+                          pid: app?.processIdentifier, isEditable: editable, isUnknown: unknown, role: role)
     }
+
+    /// Roles that say nothing about where the caret is.
+    private static let opaqueRoles: Set<String> = ["", "AXWindow", "AXApplication", "AXWebArea", "AXGroup", "AXUnknown"]
 
     /// Electron apps (Claude, Slack, VS Code…) hide their accessibility tree
     /// until an assistive app asks for it, so all macOS reports is "a

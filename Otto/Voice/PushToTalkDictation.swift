@@ -122,7 +122,10 @@ final class PushToTalkDictation: ObservableObject {
             target = TextTarget.current()
         }
         TranscriptStore.shared.add(text, appBundleID: target?.bundleID, appName: target?.appName)
-        if let target, target.isEditable, TextTarget.hasPermission {
+        PushToTalkKey.shared.note("deliver app=\(target?.bundleID ?? "-") role=\(target?.role ?? "-") "
+            + "editable=\(target?.isEditable ?? false) unknown=\(target?.isUnknown ?? false) "
+            + "front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
+        if let target, target.takesPaste, TextTarget.hasPermission {
             TextTarget.paste(text)
             set(.idle)
         } else {

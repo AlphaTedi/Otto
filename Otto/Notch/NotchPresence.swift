@@ -410,8 +410,13 @@ struct NotchActivityView: View {
 
     /// How much wider than the housing the silhouette grows.
     static func extraWidth(for state: NotchPresenceState) -> CGFloat {
-        usesBand(state) ? 0 : wingWidth * 2
+        usesBand(state) ? bandOutset * 2 : wingWidth * 2
     }
+
+    /// How far the band reaches past the housing on each side: at exactly
+    /// its width the hardware's own rounded corners showed as a step above
+    /// a narrower band (Marcello, 2026-11-16).
+    static let bandOutset: CGFloat = DSSpace.s
 
     var body: some View {
         Group {
@@ -472,13 +477,13 @@ private struct LockedDictationBar: View {
     let outerRadius: CGFloat
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
 
-    /// The icon-button size of the design system's xs.
-    private static let side: CGFloat = DSSize.controlXS
+    /// A keycap-sized key, as on "Add 3 to-dos ⌘ ↩" (Marcello, 2026-11-16).
+    private static let side: CGFloat = DSSize.controlXS - DSSpace.xs
     /// Equal on the bottom and the sides, so each button's corner is
     /// concentric with the notch's: radius = outer − inset (Marcello,
     /// 2026-11-15 — round and edge-tight read wrong).
     private static var inset: CGFloat { (NotchActivityView.bandHeight - side) / 2 }
-    private var radius: CGFloat { max(DSRadius.checkbox, outerRadius - Self.inset) }
+    private var radius: CGFloat { max(DSRadius.keycap, outerRadius - Self.inset) }
 
     var body: some View {
         HStack(spacing: DSSpace.l) {
@@ -494,7 +499,7 @@ private struct LockedDictationBar: View {
     }
 
     private func key(_ symbol: String, fill: Color, glyph: Color) -> some View {
-        OttoIcon(symbol, pointSize: 10)
+        OttoIcon(symbol, pointSize: 9)
             .foregroundStyle(glyph)
             .frame(width: Self.side, height: Self.side)
             .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
