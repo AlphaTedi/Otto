@@ -17,7 +17,16 @@ struct UpdateAlertCard: View {
     @Environment(\.dsPalette) private var palette
 
     var body: some View {
-        if updates.showsBanner {
+        if updates.showsBanner, case .available = updates.phase, let featured = updates.featured {
+            // A release worth showing (Marcello, 2026-11-15).
+            DSMediaBanner(title: featured.title, subtitle: featured.subtitle,
+                          secondaryTitle: L10n.t("update.dismiss"), primaryTitle: L10n.t("update.install"),
+                          onSecondary: { updates.dismissBanner() },
+                          onPrimary: { updates.installUpdate() }) {
+                if let video = featured.video { DSLoopingVideo(url: video) } else { AIFeatureMedia() }
+            }
+            .transition(DSTransition.rise())
+        } else if updates.showsBanner {
             HStack(alignment: .center, spacing: DSSpace.l) {
                 // Otto's own icon: whose update this is (2026-11-15).
                 Image(nsImage: NSApp.applicationIconImage)

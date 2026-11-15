@@ -93,6 +93,15 @@ private struct DSGallerySurface: View {
                 }
             }
 
+            group("Media banner") {
+                DSMediaBanner(title: "New AI features with Otto", subtitle: "Record meetings, take notes and more",
+                              secondaryTitle: "Dismiss", primaryTitle: "Update", onPrimary: {}) {
+                    LinearGradient(colors: [DSColor.recording.opacity(0.3), .clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                .frame(width: 520)
+            }
+
             group("Progress") {
                 VStack(spacing: DSSpace.m) {
                     DSProgressBar(value: 0.6)

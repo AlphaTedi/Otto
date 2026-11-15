@@ -37,6 +37,17 @@ final class UpdateController: ObservableObject {
         case installing
     }
     @Published var phase: Phase = .idle
+
+    /// A release worth advertising: the notch shows the media banner
+    /// (DSMediaBanner) instead of the plain one. Set per release; nil for an
+    /// ordinary update.
+    struct Featured: Equatable {
+        let title: String
+        let subtitle: String
+        /// A short looping clip; nil plays the built-in AI scene.
+        var video: URL? = nil
+    }
+    @Published var featured: Featured?
     /// "Not now" on the banner: hidden until the next version.
     @Published private(set) var dismissedVersion: String?
 
@@ -111,8 +122,9 @@ final class UpdateController: ObservableObject {
     }
 
     /// Otto Lab's dial kit: the banner in each phase, without Sparkle.
-    func stage(_ phase: Phase) {
+    func stage(_ phase: Phase, featured: Featured? = nil) {
         dismissedVersion = nil
+        self.featured = featured
         withAnimation(Motion.contentHug) { self.phase = phase }
     }
     #endif

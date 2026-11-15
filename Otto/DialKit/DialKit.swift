@@ -101,7 +101,7 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
-    case updateAvailable, updateDownloading, updateProgress, updateInstalling
+    case updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
 
@@ -113,7 +113,7 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
-        case .updateAvailable, .updateDownloading, .updateProgress, .updateInstalling:
+        case .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             return "Updates"
         }
     }
@@ -138,6 +138,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .summaryFailed: return "Summary failed"
         case .settings: return "Settings › AI"
         case .updateAvailable: return "Update available: Dismiss / Update"
+        case .updateFeatured: return "Featured release: media banner"
         case .updateDownloading: return "Downloading (size unknown)"
         case .updateProgress: return "Downloading, 60 %"
         case .updateInstalling: return "Installing, Otto will restart"
@@ -287,7 +288,7 @@ enum DialStager {
         case .settings:
             AppState.shared.pendingSettingsSection = .ai
             SettingsWindowController.show()
-        case .updateAvailable, .updateDownloading, .updateProgress, .updateInstalling:
+        case .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             toBrowsing()
             notch.triggerExpand()
             let phase: UpdateController.Phase = switch state {
@@ -296,7 +297,9 @@ enum DialStager {
             case .updateInstalling: .installing
             default: .available(version: "1.6")
             }
-            UpdateController.shared.stage(phase)
+            UpdateController.shared.stage(phase, featured: state == .updateFeatured
+                ? .init(title: "New AI features with Otto", subtitle: "Record meetings, take notes and more")
+                : nil)
         }
     }
 
