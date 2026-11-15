@@ -147,14 +147,15 @@ struct NotchShapeView: View {
 
     private var presenceExtraWidth: CGFloat {
         guard let presenceState else { return 0 }
-        return presenceState.isActivity ? NotchActivityView.extraWidth : Self.presenceWingWidth * 2
+        return presenceState.isActivity ? NotchActivityView.extraWidth(for: presenceState) : Self.presenceWingWidth * 2
     }
 
     /// The band a recording grows below the housing (NotchActivityView). The
     /// countdown never adds height (2026-08-18); a recording does, by
     /// Marcello's own design (2026-11-15).
     private var activityBand: CGFloat {
-        presenceState?.isActivity == true ? NotchActivityView.bandHeight : 0
+        guard let presenceState, presenceState.isActivity, NotchActivityView.usesBand(presenceState) else { return 0 }
+        return NotchActivityView.bandHeight
     }
 
     private var currentWidth: CGFloat { width(for: state) }
@@ -286,7 +287,10 @@ struct NotchShapeView: View {
             // edge — so it sits exactly between the two, which is only tight
             // because the wing is barely wider than the content.
             .overlay(alignment: .top) {
-                if let presenceState, presenceState.isActivity {
+                if let presenceState, presenceState.isActivity, !NotchActivityView.usesBand(presenceState) {
+                    NotchActivityView(state: presenceState, notchWidth: notchSize.width)
+                        .frame(width: currentWidth - currentFilletRadius * 2, height: notchSize.height)
+                } else if let presenceState, presenceState.isActivity {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: currentHeight - NotchActivityView.bandHeight)
                         NotchActivityView(state: presenceState)

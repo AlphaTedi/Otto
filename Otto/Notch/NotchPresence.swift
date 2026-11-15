@@ -374,63 +374,101 @@ struct NotchPresenceView: View {
     }
 }
 
-/// The band the closed notch grows below the camera housing while a meeting
-/// is recorded — a red dot and a moving waveform — and while it is written up
-/// afterwards — a spinner, "Transcribing" and Otto's eyes (Marcello,
-/// 2026-11-15). The running time told nobody anything.
+/// What the closed notch shows while Otto listens (Marcello, 2026-11-15):
+///
+///   • recording, dictating, transcribing → two slim WINGS either side of
+///     the camera housing, no added height: the red dot on the left; on the
+///     right a few small bars (the real voice for push-to-talk), or Otto's
+///     eyes while the words are written up;
+///   • a short notice ("Nothing heard") → a band under the housing, the
+///     notch's own width — words need the room.
 struct NotchActivityView: View {
     let state: NotchPresenceState
+    /// The camera housing's width, which the wings flank.
+    var notchWidth: CGFloat = 0
 
-    /// The band's height under the housing.
+    /// The band's height under the housing (notices only).
     static let bandHeight: CGFloat = DSSize.controlLG
-    /// None: the band hangs under the housing at its own width — the notch
-    /// just grows down (Marcello, 2026-11-15).
-    static let extraWidth: CGFloat = 0
+    /// Each wing beside the housing.
+    static let wingWidth: CGFloat = DSSize.controlLG
+
+    /// Notices take the band; everything else, the wings.
+    static func usesBand(_ state: NotchPresenceState) -> Bool {
+        if case .notice = state { return true }
+        return false
+    }
+
+    /// How much wider than the housing the silhouette grows.
+    static func extraWidth(for state: NotchPresenceState) -> CGFloat {
+        usesBand(state) ? 0 : wingWidth * 2
+    }
 
     var body: some View {
-        HStack(spacing: DSSpace.l) {
-            switch state {
-            case .wrappingUp:
-                ProgressView().controlSize(.small)
-                Text(L10n.t("presence.transcribing"))
-                    .font(DSType.label)
-                    .foregroundStyle(DSColor.onNotchSurface)
-                    .lineLimit(1)
-                Spacer(minLength: DSSpace.m)
-                OttoEyesLogo(color: DSColor.onNotchSurface)
-                    .frame(height: DSSpace.xl)
-            case .dictating:
-                // The real levels: you see your own voice move it.
-                DSRecordingDot()
-                DictationLevels()
-            case .notice(let text):
+        Group {
+            if case .notice(let text) = state {
                 Text(text)
                     .font(DSType.label)
                     .foregroundStyle(DSColor.onNotchSurface)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
-            default:
-                DSRecordingDot()
-                DSLiveWaveform(bars: 24, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.xxl)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, DSSpace.l)
+                    .frame(height: Self.bandHeight)
+            } else {
+                HStack(spacing: 0) {
+                    leading.frame(width: Self.wingWidth)
+                    Color.clear.frame(width: notchWidth)
+                    trailing.frame(width: Self.wingWidth)
+                }
+                .frame(maxHeight: .infinity)
             }
         }
-        .padding(.horizontal, DSSpace.l)
-        .frame(height: Self.bandHeight)
         .environment(\.colorScheme, .dark)
         .transition(.opacity)
         .allowsHitTesting(false)
     }
+
+    @ViewBuilder private var leading: some View {
+        if state == .wrappingUp {
+            ProgressView().controlSize(.mini)
+        } else {
+            DSRecordingDot()
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch state {
+        case .wrappingUp:
+            OttoEyesLogo(color: DSColor.onNotchSurface)
+                .frame(height: DSSpace.l)
+                .accessibilityLabel(L10n.t("presence.transcribing"))
+        case .dictating:
+            DictationLevels()
+        default:
+            DSLiveWaveform(bars: 4, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.l)
+                .fixedSize()
+        }
+    }
 }
 
-/// Push-to-talk's waveform in the band: the recorder's own levels, flat
-/// until you speak — never the pulse, which looked like voice before any.
+/// Push-to-talk's few bars: the recorder's live level, flat until you speak
+/// — never a pulse, which looked like voice before any.
 private struct DictationLevels: View {
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
 
+    /// Middle bars reach highest, like a small equaliser.
+    private static let weights: [CGFloat] = [0.55, 1, 0.8, 0.45]
+    private static let barWidth: CGFloat = 2.5
+
     var body: some View {
-        DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface.opacity(0.6))
-            .frame(maxWidth: .infinity)
-            .frame(height: DSSpace.xxl)
+        HStack(spacing: DSSpace.xxs) {
+            ForEach(Self.weights.indices, id: \.self) { i in
+                Capsule()
+                    .fill(DSColor.onNotchSurface.opacity(0.6))
+                    .frame(width: Self.barWidth,
+                           height: Self.barWidth + (DSSpace.l - Self.barWidth) * min(1, transcriber.level * Self.weights[i] * 1.4))
+            }
+        }
+        .frame(height: DSSpace.l)
+        .animation(Motion.press, value: transcriber.level)
     }
 }
