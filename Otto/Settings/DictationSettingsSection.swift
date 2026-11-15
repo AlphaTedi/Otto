@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// Settings › AI › Dictation: dictate anywhere with a held key
+/// (PushToTalkDictation) — on/off, the key, the two permissions it needs,
+/// and how long dictations are kept.
+struct DictationSettingsSection: View {
+    @ObservedObject private var app = AppState.shared
+    @State private var listens = PushToTalkKey.hasPermission
+    @State private var pastes = TextTarget.hasPermission
+
+    var body: some View {
+        Section {
+            SettingRow(title: L10n.t("dictation.enable"), subtitle: L10n.t("dictation.enableHint")) {
+                RowSwitch(label: L10n.t("dictation.enable"), isOn: Binding(
+                    get: { app.settings.dictationEnabled },
+                    set: { value in app.updateSettings { $0.dictationEnabled = value } }))
+            }
+            SettingRow(title: L10n.t("dictation.key"),
+                       subtitle: app.settings.dictationKey == .fn ? L10n.t("dictation.fnHint") : nil) {
+                Picker(L10n.t("dictation.key"), selection: Binding(
+                    get: { app.settings.dictationKey },
+                    set: { value in app.updateSettings { $0.dictationKey = value } })) {
+                    ForEach(DictationKey.allCases) { key in Text(key.title).tag(key) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if app.settings.dictationKey == .fn {
+                HStack {
+                    Spacer()
+                    Button(L10n.t("dictation.keyboardSettings")) {
+                        open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+                    }
+                }
+            }
+            permissionRow(title: L10n.t("dictation.inputMonitoring"), hint: L10n.t("dictation.inputMonitoringHint"),
+                          granted: listens) {
+                PushToTalkKey.requestPermission()
+                open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+            }
+            permissionRow(title: L10n.t("dictation.accessibility"), hint: L10n.t("dictation.accessibilityHint"),
+                          granted: pastes) {
+                TextTarget.requestPermission()
+            }
+            SettingRow(title: L10n.t("dictation.keep"), subtitle: L10n.t("voice.retention")
+                .replacingOccurrences(of: "%d", with: "\(app.settings.dictationRetentionDays)")) {
+                Picker(L10n.t("dictation.keep"), selection: Binding(
+                    get: { app.settings.dictationRetentionDays },
+                    set: { value in app.updateSettings { $0.dictationRetentionDays = value }; TranscriptStore.shared.expire() })) {
+                    ForEach([1, 3, 10, 30], id: \.self) { days in
+                        Text(String(format: L10n.t("dictation.keepDays"), days)).tag(days)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+        } header: {
+            Text(L10n.t("dictation.section"))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            listens = PushToTalkKey.hasPermission
+            pastes = TextTarget.hasPermission
+        }
+    }
+
+    @ViewBuilder
+    private func permissionRow(title: String, hint: String, granted: Bool, grant: @escaping () -> Void) -> some View {
+        SettingRow(title: title, subtitle: hint) {
+            if granted {
+                StatusLabel(text: L10n.t("dictation.granted"), icon: "checkmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button(L10n.t("dictation.grant")) { grant() }
+            }
+        }
+    }
+
+    private func open(_ url: String) {
+        if let url = URL(string: url) { NSWorkspace.shared.open(url) }
+    }
+}

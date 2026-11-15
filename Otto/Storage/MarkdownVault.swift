@@ -111,6 +111,22 @@ final class MarkdownVault: ObservableObject {
             catch { mirrorError = true; if previous.contains(name) { written.append(name) } }
         }
 
+        // Dictations (TranscriptStore): Dictation.md while there are any.
+        // Expired ones leave the file too — they are meant to be gone.
+        let dictations = TranscriptStore.shared
+        let dictationName = uniqueFileName(for: "Dictation", used: &usedNames)
+        if !dictations.canExport {
+            if previous.contains(dictationName) { written.append(dictationName) }
+            mirrorError = true
+        } else {
+            let body = dictations.markdown()
+            if !body.isEmpty {
+                let url = directory.appendingPathComponent(dictationName)
+                do { try body.write(to: url, atomically: true, encoding: .utf8); written.append(dictationName) }
+                catch { mirrorError = true; if previous.contains(dictationName) { written.append(dictationName) } }
+            }
+        }
+
         // Remove files WE wrote for sections that no longer exist — and only
         // those. The manifest is the boundary between the app's files and
         // the user's own; anything not in it is never deleted.

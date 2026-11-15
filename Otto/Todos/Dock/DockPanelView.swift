@@ -99,6 +99,10 @@ struct DockPanelView: View {
             case .insights:
                 InsightsView()
                     .transition(.sectionSwap)
+            case .voice:
+                // Meeting notes and dictations (Notes | Voice, right half).
+                VoiceSpaceView()
+                    .transition(.sectionSwap)
             case .newCategory:
                 CategoryFormView()
                     .transition(.sectionSwap)

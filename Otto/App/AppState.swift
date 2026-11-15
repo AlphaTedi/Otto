@@ -109,7 +109,8 @@ class AppState: ObservableObject {
         // …except for a call's notetaker offer: the notch grows just enough
         // to hold that one card (Marcello, 2026-11-08).
         let desiredTotal = DockExperiment.isOn
-            ? (MeetingRecorder.shared.offer != nil ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
+            ? (MeetingRecorder.shared.offer != nil || PushToTalkDictation.shared.isReady
+                ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
             : notchBarHeight + content
         let cappedTotal = min(desiredTotal, Self.expandedBaseHeight + Self.maxExtraHeight)
         return cappedTotal - Self.expandedBaseHeight
@@ -122,9 +123,13 @@ class AppState: ObservableObject {
     // MARK: - Settings
 
     func updateSettings(_ block: (inout AppSettings) -> Void) {
+        let before = (settings.dictationEnabled, settings.dictationKey)
         block(&settings)
         settings.save()
         applyTheme()
+        if before != (settings.dictationEnabled, settings.dictationKey) {
+            PushToTalkDictation.shared.configure()
+        }
     }
 
     /// Applies the selected app theme. Called on launch and after any settings change.

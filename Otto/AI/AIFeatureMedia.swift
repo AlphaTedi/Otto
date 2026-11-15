@@ -152,3 +152,51 @@ struct MeetingNotesMedia: View {
         }
     }
 }
+
+/// Feature-tour scene: dictating anywhere — a key held, the closed notch
+/// listening, the words landing in another app's text field.
+struct DictateAnywhereMedia: View {
+    @Environment(\.dsPalette) private var palette
+    @State private var typed = 0
+    private let sentence = "Thanks, I'll send the deck by tomorrow morning."
+
+    private var held: Bool { typed < 20 }
+
+    var body: some View {
+        VStack(spacing: DSSpace.xl) {
+            HStack(spacing: DSSpace.l) {
+                DSRecordingDot()
+                DSLiveWaveform(bars: 16, tint: DSColor.onNotchSurface.opacity(held ? 0.6 : 0.2), height: DSSpace.xxl)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, DSSpace.xl)
+            .frame(width: DSSize.controlXL * 5, height: NotchActivityView.bandHeight)
+            .background(DSShape.squircle(DSRadius.row).fill(Color.black))
+            .opacity(held ? 1 : 0.4)
+            HStack(spacing: DSSpace.m) {
+                Text(String(sentence.prefix(max(0, typed - 20))))
+                    .font(DSType.body)
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                Rectangle().fill(palette.textPrimary).frame(width: DSSize.hairline * 2, height: DSSpace.xxl)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DSSpace.l)
+            .frame(width: DSSize.controlXL * 9, height: DSSize.controlLG)
+            .background(DSShape.squircle(DSRadius.control).fill(palette.card))
+            Keycap(text: "fn", tone: .onDark, size: DSType.cardTitleSize)
+                .scaleEffect(held ? 0.94 : 1)
+                .opacity(held ? 1 : 0.6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [DSDock.voice.opacity(0.18), .clear], // ds-allow: the Voice button's own coral, the scene is about it
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .allowsHitTesting(false)
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 70_000_000)
+                withAnimation(Motion.press) { typed = typed >= sentence.count + 45 ? 0 : typed + 1 }
+            }
+        }
+    }
+}

@@ -151,6 +151,7 @@ enum DockGlyph: String {
     case duplicate = "copy-01"
     case textStyle = "text-bold"
     case link = "link-04"
+    case mic = "mic-01"
 }
 
 struct DockIcon: View {

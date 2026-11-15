@@ -36,6 +36,10 @@ struct AISettingsView: View {
             }
 
             if aiPowers {
+                DictationSettingsSection()
+            }
+
+            if aiPowers {
                 Section {
                     HStack {
                         Button(trying ? "Trying\u{2026}" : "Try It") { tryIt() }

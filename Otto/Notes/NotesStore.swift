@@ -280,6 +280,27 @@ final class NotesStore: ObservableObject {
 
     func note(id: UUID) -> QuickNote? { notes.first { $0.id == id } }
 
+    /// Every meeting note, newest meeting first — the Voice page's Meetings
+    /// tab, whatever space is on screen.
+    var meetingNotes: [QuickNote] {
+        notes.filter { $0.meetingContext != nil }
+            .sorted { ($0.meetingContext?.start ?? $0.createdAt) > ($1.meetingContext?.start ?? $1.createdAt) }
+    }
+
+    /// A meeting note opened from the Voice page: the note's own view, and
+    /// Esc / back returns to Voice.
+    func openFromVoice(_ id: UUID) {
+        closeNoteState()
+        meetingReturnMode = .voice
+        TodoStore.shared.setMode(.calendar)
+        open(id)
+    }
+
+    /// Entering Voice from a note: the note is closed, saved first.
+    func leaveVoiceNote() {
+        if openNoteID != nil { closeNoteState() }
+    }
+
     var openNote: QuickNote? { openNoteID.flatMap { note(id: $0) ?? (pendingMeetingNote?.id == $0 ? pendingMeetingNote : nil) } }
 
     // MARK: - Mutations
@@ -464,10 +485,10 @@ final class NotesStore: ObservableObject {
 
     /// Meeting notes are a sibling space, reached by the Calendar pill.
     func enterCalendarSpace() {
-        // The B3 dock has no Meetings view (final flow 2.2): every route in
-        // lands in Notes instead. The meetings data and the floating panels'
-        // view are untouched.
-        if DockExperiment.isOn { enterSpace(); return }
+        // In the B3 dock meeting notes live on the Voice page (Meetings tab,
+        // 2026-11-15); before that every route in landed in Notes, which
+        // hides them.
+        if DockExperiment.isOn { VoiceSpace.shared.open(tab: .meetings); return }
         closeNoteState()
         TodoStore.shared.setMode(.calendar)
         meetingSearchFocus = true

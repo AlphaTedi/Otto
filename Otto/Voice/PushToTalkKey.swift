@@ -1,0 +1,171 @@
+import AppKit
+import CoreGraphics
+
+// MARK: - The push-to-talk key, held anywhere in macOS
+//
+// Carbon hot keys (HotkeyManager) see key-downs of combinations only; a
+// modifier held on its own and released needs a Core Graphics event tap.
+// This one LISTENS (it never swallows a key) to flagsChanged and keyDown:
+//
+//   • the chosen key goes down → after `holdDelay` without any other key, it
+//     counts as push-to-talk (`onPress`); Fn+← or ⌃⇧N never start a recording;
+//   • any other key while waiting → not push-to-talk (nothing happens);
+//   • any other key while recording → `onOtherKey` (Esc cancels);
+//   • the key comes up → `onRelease`.
+//
+// Needs the Input Monitoring permission (CGPreflightListenEventAccess). Fn is
+// the default, as in Wispr Flow; macOS may also bind 🌐 to emoji or
+// dictation, which Settings › Dictation explains.
+
+/// Which key push-to-talk listens to.
+enum DictationKey: String, Codable, CaseIterable, Identifiable, Sendable {
+    case fn, rightOption, rightControl
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fn: return "Fn / \u{1F310}"
+        case .rightOption: return L10n.t("dictation.key.rightOption")
+        case .rightControl: return L10n.t("dictation.key.rightControl")
+        }
+    }
+
+    /// The glyph shown on keycaps and in copy.
+    var glyph: String {
+        switch self {
+        case .fn: return "fn"
+        case .rightOption: return "\u{2325}"
+        case .rightControl: return "\u{2303}"
+        }
+    }
+
+    /// The device-specific keycode of the modifier, for the right-hand keys.
+    var keyCode: Int64? {
+        switch self {
+        case .fn: return nil
+        case .rightOption: return 61
+        case .rightControl: return 62
+        }
+    }
+
+    var flag: CGEventFlags {
+        switch self {
+        case .fn: return .maskSecondaryFn
+        case .rightOption: return .maskAlternate
+        case .rightControl: return .maskControl
+        }
+    }
+}
+
+@MainActor
+final class PushToTalkKey {
+    static let shared = PushToTalkKey()
+
+    var onPress: () -> Void = {}
+    var onRelease: () -> Void = {}
+    /// Another key while recording: its keycode (Esc = 53 cancels).
+    var onOtherKey: (Int64) -> Void = { _ in }
+
+    /// How long the key must be held alone before it counts.
+    private let holdDelay: TimeInterval = 0.25
+
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private(set) var key: DictationKey = .fn
+    private var isDown = false
+    private var isActive = false
+    private var pending: DispatchWorkItem?
+
+    var isRunning: Bool { tap != nil }
+
+    /// Input Monitoring, without asking.
+    static var hasPermission: Bool { CGPreflightListenEventAccess() }
+
+    /// Asks for Input Monitoring (macOS shows its own prompt once, then the
+    /// person grants it in System Settings).
+    @discardableResult
+    static func requestPermission() -> Bool { CGRequestListenEventAccess() }
+
+    /// Starts listening for `key`, if the permission is there. Idempotent.
+    func start(key: DictationKey) {
+        self.key = key
+        guard tap == nil, Self.hasPermission else { return }
+        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
+                                          options: .listenOnly, eventsOfInterest: CGEventMask(mask),
+                                          callback: Self.callback, userInfo: nil) else { return }
+        self.tap = tap
+        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    func stop() {
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        tap = nil
+        source = nil
+        reset()
+    }
+
+    /// A new key from Settings.
+    func change(to key: DictationKey) {
+        self.key = key
+        reset()
+    }
+
+    private func reset() {
+        pending?.cancel()
+        pending = nil
+        if isActive { isActive = false; onRelease() }
+        isDown = false
+    }
+
+    // The tap's C callback: runs on the main run loop, so hop straight in.
+    private static let callback: CGEventTapCallBack = { _, type, event, _ in
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let flags = event.flags
+        MainActor.assumeIsolated {
+            PushToTalkKey.shared.handle(type: type, keyCode: keyCode, flags: flags)
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            // macOS turns a slow tap off; turn it back on.
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+        case .keyDown:
+            if isActive { onOtherKey(keyCode) }
+            else if isDown { pending?.cancel(); pending = nil }   // a chord, not push-to-talk
+        case .flagsChanged:
+            // Fn has no keycode of its own worth trusting; the right-hand
+            // modifiers do, so the left ones never trigger.
+            if let code = key.keyCode, keyCode != code, !isDown { return }
+            let down = flags.contains(key.flag)
+            if down, !isDown {
+                isDown = true
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.isDown, !self.isActive else { return }
+                    self.isActive = true
+                    self.onPress()
+                }
+                pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay, execute: work)
+            } else if !down, isDown {
+                isDown = false
+                pending?.cancel()
+                pending = nil
+                if isActive { isActive = false; onRelease() }
+            } else if down, isDown, !isActive {
+                // Another modifier joined the held key: a chord.
+                let others: CGEventFlags = [.maskShift, .maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn]
+                if !flags.intersection(others.subtracting(key.flag)).isEmpty { pending?.cancel(); pending = nil }
+            }
+        default:
+            break
+        }
+    }
+}

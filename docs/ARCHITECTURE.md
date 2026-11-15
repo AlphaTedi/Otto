@@ -40,6 +40,7 @@ put it in the folder it belongs to. Keep scratch files and generated output
 | `DesignSystem/` | The design system (`docs/DESIGN_SYSTEM.md`): `DesignTokens` (DSColor, DSSpace, DSRadius, DSSize, DSType — the only source of styling), `Surface` (OttoSurface, DSPalette roles, `dsRowBackground`), `DSButtons`, `DSCheckbox`, `DSMenu`, `DesignComponents` (SpacePill, Keycap, KeyBadge, DSSectionLabel, DropIndicator…), `PanelTooltip` (`.ottoTooltip`), `DSGallery` (preview catalogue), `OttoIcon` (Lucide icons), `LiquidGlass`, `SharedGlass`, `ProgressiveBlur`, `HapticManager`, `SoundManager` |
 | `Intents/` | App Intents (Shortcuts, Spotlight, Siri): thin wrappers over `TodoStore` |
 | `AI/` | AI powers (experiment): finds the user's own `claude` / `codex` CLI, runs it headless for one JSON answer (`AIRunner`), the jobs as plain calls (`AITasks`), and `AIConnection.isPowered` — the switch between the two experiences. Plan: `docs/AI_PLAN.md` |
+| `Voice/` | Everything spoken (AI powers experiment): `VoiceTranscriber` + `SpeechFile` (record, then transcribe on the Mac), `VoiceDictation` (the first row's mic), `MeetingRecorder` + `CallDetector` + `SystemAudioTap` (the notetaker), push-to-talk dictation anywhere (`PushToTalkKey` — the held key's event tap; `PushToTalkDictation` — the flow; `TextTarget` — the focused field and the paste), `TranscriptStore` (the dictation history, 10 days), `VoiceSpace` + `VoiceSpaceView` (the Voice page: Meetings \| Dictations) |
 | `Debug/` | `DebugDriver` (DEBUG-only headless test side door) and `MeetingNotesVerification` |
 | `Resources/` | Assets (app icon, Lucide icons, meeting platform marks), the Host Grotesk font, sounds, licences |
 
@@ -84,6 +85,7 @@ its key in the same change, plus a line in `ShortcutsOverlay`.
 |---|---|---|
 | `TodoStore` | `Todo/todos.json` (+ `todos.backup.json`) | Debounced atomic writes; restores from the backup on a bad read |
 | `NotesStore` | `Notes/notes.json` | Same pattern |
+| `TranscriptStore` | `Transcripts/transcripts.json` (+ backup) | Dictations, text only; expire after `dictationRetentionDays` (10); mirrored as `Dictation.md` |
 | `AppSettings` | `UserDefaults` key `otto.settings` | Hand-rolled `decodeIfPresent` decoder: a new field needs one line there |
 | `MarkdownVault` | `Vault/` (or a folder the user picks) | Write-only Markdown mirror, plus the completion `Archive/` and `Attachments/` |
 | `Analytics`, feedback outbox | small queue files | Sent only with consent |

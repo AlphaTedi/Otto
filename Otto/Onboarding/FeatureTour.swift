@@ -85,7 +85,7 @@ final class FeatureTour: ObservableObject {
 extension FeatureTour.Tour {
     /// The AI powers release: talk, sort, meetings.
     static let aiPowers = FeatureTour.Tour(
-        id: "ai-powers-1",
+        id: "ai-powers-2",
         steps: {
             [
                 DSFeatureStep(title: L10n.t("tour.ai.talk.title"), body: L10n.t("tour.ai.talk.body")) {
@@ -96,6 +96,9 @@ extension FeatureTour.Tour {
                 },
                 DSFeatureStep(title: L10n.t("tour.ai.meet.title"), body: L10n.t("tour.ai.meet.body")) {
                     MeetingNotesMedia()
+                },
+                DSFeatureStep(title: L10n.t("tour.ai.anywhere.title"), body: L10n.t("tour.ai.anywhere.body")) {
+                    DictateAnywhereMedia()
                 },
             ]
         },

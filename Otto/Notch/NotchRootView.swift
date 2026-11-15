@@ -24,6 +24,11 @@ struct NotchRootView: View {
     @AppStorage(DockExperiment.key) private var containerDock = false
     @ObservedObject private var recorder = MeetingRecorder.shared
     @ObservedObject private var tour = FeatureTour.shared
+    @ObservedObject private var pushToTalk = PushToTalkDictation.shared
+
+    /// A compact card holds the open notch (the notetaker offer, or a
+    /// dictation waiting for Copy): narrower, no list, no bar.
+    private var holdsCompactCard: Bool { recorder.offer != nil || pushToTalk.isReady }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -48,7 +53,7 @@ struct NotchRootView: View {
                     .transition(.opacity.animation(NotchAnimation.contentOut))
                 // The B3 dock's glass bar, OUTSIDE the silhouette's mask so
                 // the glass can see what is behind it (DockBarLayer).
-                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), recorder.offer == nil,
+                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), !holdsCompactCard,
                    !tour.isPresented {
                     // Leaves at once on collapse: it is outside the clip
                     // (glass must see the desktop), so it may not linger
@@ -80,7 +85,7 @@ struct NotchRootView: View {
                 ? $controller.state
                 : .constant(controller.state == .expanded ? .hovering : controller.state),
             notchSize: controller.notchSize,
-            expandedSize: notchLayout == .container && recorder.offer != nil
+            expandedSize: notchLayout == .container && holdsCompactCard
                 ? CGSize(width: min(NotchContainerMetrics.offerWidth, controller.expandedSize.width),
                          height: controller.expandedSize.height)
                 : controller.expandedSize,
@@ -102,6 +107,17 @@ struct NotchRootView: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
                 NotetakerOfferCard(call: call)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.vertical, DSSpace.xl)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+        } else if notchLayout == .container, let text = pushToTalk.readyText {
+            // A dictation with nowhere to go: Copy (PushToTalkDictation).
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+                DictationReadyCard(text: text)
                     .padding(.horizontal, NotchContainerMetrics.contentInFrame)
                     .padding(.vertical, DSSpace.xl)
                 Spacer(minLength: 0)

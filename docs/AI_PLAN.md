@@ -252,3 +252,18 @@ A Figma-style bar at the bottom of the screen in Otto Lab: Inspect (⌃⌥I),
 Measure (⌃⌥M), Rulers (⌃⌥R), Annotate (⌃⌥A) + Copy for Claude (⌃⌥C), Break UI
 (stretched strings ⌃⌥B, extreme to-dos ⌃⌥D), States (the dial kit, ⌃⌥S) and
 Tweaks (live design-token knobs with versions, ⌃⌥T).
+
+## Dettatura ovunque + pagina Voce (2026-11-15)
+
+Piano completo: `~/.claude/plans/users-marcellozanetta-downloads-otto-b3-virtual-whale.md`.
+
+- **Push-to-talk:** tieni premuto Fn/🌐 (oppure ⌥ o ⌃ destro), parli, rilasci.
+  - La notch resta chiusa e la sua fascia mostra pallino e waveform, poi "Trascrivo".
+  - Se il cursore era in un campo di testo, Otto incolla (clipboard + ⌘V, poi ripristina la clipboard precedente).
+  - Altrimenti la notch si apre con la card compatta "Nowhere to paste it · Copy".
+  - Permessi: Monitoraggio input (il tasto) e Accessibilità (il campo e l'incolla), in Settings › AI › Dettatura e nell'onboarding.
+- **Storico:** `TranscriptStore`, solo testo, cancellato dopo 10 giorni; mirror in `Dictation.md`.
+- **Pagina Voce:** si apre dalla metà destra del pulsante doppio Notes | Voce, oppure con ⌃⇧D. Ha due tab:
+  - **Riunioni:** le note del notetaker, che prima non avevano accesso dal dock;
+  - **Dettature:** lo storico.
+- **Dial kit:** gruppo "Dictation"; il comando `ptt-text <testo>` simula il rilascio con un testo dato.

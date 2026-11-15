@@ -100,13 +100,18 @@ enum NotchPresenceState: Equatable {
     /// The recording has stopped and the transcript and summary are being
     /// written: "Transcribing", with Otto's eyes moving.
     case wrappingUp
+    /// Push-to-talk is recording (PushToTalkDictation): the dot and the real
+    /// input levels.
+    case dictating
+    /// A short word in the band: nothing heard, the mic is busy…
+    case notice(String)
 
     /// Recording or wrapping up: the closed notch grows a band below the
     /// camera housing to show it (NotchActivityView), whatever the presence
     /// setting says — Otto listening must never be invisible.
     var isActivity: Bool {
         switch self {
-        case .recording, .wrappingUp: return true
+        case .recording, .wrappingUp, .dictating, .notice: return true
         default: return false
         }
     }
@@ -201,6 +206,18 @@ final class NotchPresence: ObservableObject {
             if state != .wrappingUp { withAnimation(NotchAnimation.contentHug) { state = .wrappingUp } }
             return
         }
+        // Push-to-talk, after a meeting (which always wins the band).
+        let dictation: NotchPresenceState?
+        switch PushToTalkDictation.shared.phase {
+        case .recording: dictation = .dictating
+        case .transcribing: dictation = .wrappingUp
+        case .notice(let text): dictation = .notice(text)
+        case .idle, .ready: dictation = nil
+        }
+        if let dictation {
+            if state != dictation { withAnimation(NotchAnimation.contentHug) { state = dictation } }
+            return
+        }
         let calendar = CalendarStore.shared
         var best: NotchPresenceState.Countdown?
 
@@ -246,6 +263,8 @@ extension NotchPresenceState {
         case .recording(let since):
             return "recording(since=\(since))"
         case .wrappingUp: return "wrappingUp"
+        case .dictating: return "dictating"
+        case .notice(let text): return "notice(\(text))"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
                  + "label='\(c.label)' minutes=\(c.minutes))"
@@ -300,7 +319,7 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
-        case .recording, .wrappingUp:
+        case .recording, .wrappingUp, .dictating, .notice:
             // Drawn in the band below instead (NotchActivityView).
             EmptyView()
         case .countdown(let countdown):
@@ -329,7 +348,7 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
-        case .recording, .wrappingUp:
+        case .recording, .wrappingUp, .dictating, .notice:
             EmptyView()
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
@@ -379,6 +398,16 @@ struct NotchActivityView: View {
                 Spacer(minLength: DSSpace.m)
                 OttoEyesLogo(color: DSColor.onNotchSurface)
                     .frame(height: DSSpace.xl)
+            case .dictating:
+                // The real levels: you see your own voice move it.
+                DSRecordingDot()
+                DictationLevels()
+            case .notice(let text):
+                Text(text)
+                    .font(DSType.label)
+                    .foregroundStyle(DSColor.onNotchSurface)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
             default:
                 DSRecordingDot()
                 DSLiveWaveform(bars: 24, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.xxl)
@@ -390,5 +419,22 @@ struct NotchActivityView: View {
         .environment(\.colorScheme, .dark)
         .transition(.opacity)
         .allowsHitTesting(false)
+    }
+}
+
+/// Push-to-talk's waveform in the band: the recorder's own levels.
+private struct DictationLevels: View {
+    @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
+
+    var body: some View {
+        // Until the first levels arrive (the mic warming up), the pulse.
+        if transcriber.levels.contains(where: { $0 > 0.02 }) {
+            DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface.opacity(0.6))
+                .frame(maxWidth: .infinity)
+                .frame(height: DSSpace.xxl)
+        } else {
+            DSLiveWaveform(bars: 24, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.xxl)
+                .frame(maxWidth: .infinity)
+        }
     }
 }

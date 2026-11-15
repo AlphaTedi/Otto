@@ -86,6 +86,9 @@ final class DialKit {
                     }
                 } else if command.hasPrefix("lab ") {
                     LabTools.shared.debug(command)
+                } else if command.hasPrefix("ptt-text ") {
+                    // As if the key were released having heard this text.
+                    PushToTalkDictation.shared.simulate(String(command.dropFirst("ptt-text ".count)))
                 } else if command == "tour-next" {
                     FeatureTour.shared.next()
                 } else if command == "reset" {
@@ -103,6 +106,8 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
+    case pttRecording, pttTranscribing, pttReady, pttNotice, pttSettings
+    case voiceDictations, voiceMeetings, voiceEmpty
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
@@ -115,6 +120,9 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
+        case .pttRecording, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
+             .voiceDictations, .voiceMeetings, .voiceEmpty:
+            return "Dictation"
         case .featureTour, .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             return "Updates"
         }
@@ -140,6 +148,14 @@ enum DialState: String, CaseIterable, Identifiable {
         case .summaryFailed: return "Summary failed"
         case .settings: return "Settings › AI"
         case .updateAvailable: return "Update available: Dismiss / Update"
+        case .pttRecording: return "Hold to talk: recording (notch closed)"
+        case .pttTranscribing: return "Released: transcribing"
+        case .pttReady: return "Nowhere to paste: Copy card"
+        case .pttNotice: return "Notice in the band (nothing heard)"
+        case .pttSettings: return "Settings › AI › Dictation"
+        case .voiceDictations: return "Voice page: Dictations"
+        case .voiceMeetings: return "Voice page: Meetings"
+        case .voiceEmpty: return "Voice page: no dictations yet"
         case .featureTour: return "Feature carousel (what's new)"
         case .updateFeatured: return "Featured release: media banner"
         case .updateDownloading: return "Downloading (size unknown)"
@@ -156,7 +172,7 @@ private struct DialKitView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DSSpace.xxl) {
-                ForEach(["Talk to Otto", "Meeting notetaker", "Connection", "Updates"], id: \.self) { group in
+                ForEach(["Talk to Otto", "Meeting notetaker", "Dictation", "Connection", "Updates"], id: \.self) { group in
                     VStack(alignment: .leading, spacing: DSSpace.xxs) {
                         DSSectionLabel(text: group)
                             .padding(.horizontal, DSSpace.m)
@@ -216,7 +232,8 @@ enum DialStager {
         let notch = NotchController.shared
         // Clearing the last state can let the notch's auto-close slip in
         // after the new one opened it: ask again a beat later.
-        if state != .recordingClosed && state != .transcribingClosed && state != .settings {
+        if ![.recordingClosed, .transcribingClosed, .settings, .pttRecording, .pttTranscribing,
+             .pttNotice, .pttSettings].contains(state) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
         switch state {
@@ -291,6 +308,25 @@ enum DialStager {
         case .settings:
             AppState.shared.pendingSettingsSection = .ai
             SettingsWindowController.show()
+        case .pttRecording, .pttTranscribing, .pttNotice:
+            toBrowsing()
+            notch.forceCollapse()
+            PushToTalkDictation.shared.stage(state == .pttRecording ? .recording(since: Date())
+                : state == .pttTranscribing ? .transcribing : .notice(L10n.t("voice.err.nothingHeard.short")))
+        case .pttReady:
+            toBrowsing()
+            PushToTalkDictation.shared.stage(.ready("Can you move the design review to Thursday afternoon? Friday doesn't work for Anna."))
+        case .pttSettings:
+            AppState.shared.pendingSettingsSection = .ai
+            SettingsWindowController.show()
+        case .voiceDictations, .voiceEmpty:
+            TranscriptStore.shared.stage(samples: state == .voiceDictations)
+            VoiceSpace.shared.open(tab: .dictations)
+            VoiceSpace.shared.stage(tab: .dictations, selection: state == .voiceDictations ? 1 : nil)
+        case .voiceMeetings:
+            _ = openDemoMeeting()
+            NotesStore.shared.closeNote()
+            VoiceSpace.shared.open(tab: .meetings)
         case .featureTour:
             toBrowsing()
             FeatureTour.shared.present(.aiPowers)
@@ -318,6 +354,7 @@ enum DialStager {
         MeetingRecorder.shared.withdrawOffer()
         UpdateController.shared.stage(.idle)
         if FeatureTour.shared.isPresented { FeatureTour.shared.close() }
+        PushToTalkDictation.shared.stage(.idle)
         if collapse { NotchController.shared.forceCollapse() }
     }
 

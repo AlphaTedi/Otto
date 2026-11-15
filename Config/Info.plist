@@ -27,7 +27,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Otto listens only while you talk to it, so you can say your to-dos instead of typing them. Your voice is transcribed on this Mac and never leaves it.</string>
+	<string>Otto listens only while you talk to it — to say your to-dos, dictate into any app while you hold the key, or take meeting notes. Your voice is transcribed on this Mac and never leaves it.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>When you record a meeting, Otto transcribes the other people in your call on this Mac. The audio is never saved or sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

@@ -321,6 +321,9 @@ struct TodoTabView: View {
                         // to capture on a page you only read.
                         InsightsView()
                             .transition(modeTransition)
+                    case .voice:
+                        VoiceSpaceView()
+                            .transition(modeTransition)
                     }
                 }
 

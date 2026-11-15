@@ -210,6 +210,8 @@ Rules:
 | How far a long job has got | `DSProgressBar(value:)`: 0…1, or nil for a sweeping segment (`Motion.sweep`) | DesignComponents.swift |
 | A floating control in the notch | `DSButtonStyle(variant: .glass, glassTint:)`: the dock's Liquid Glass (`notchGlass`) | DSButtons.swift |
 | A release worth showing | `DSMediaBanner`: media 192×144 on the left, title, line, actions on the text's edge; `DSLoopingVideo` for clips | DSMediaBanner.swift |
+| Two or three views of one page | `DSSegmented(options:selection:onSelect:)`: capsule track, sliding lifted segment | DSSegmented.swift |
+| Two places from one dock slot | `DockSplitButton`: two 38-pt round halves in one glass capsule (Notes \| Voice), each with its own lit state and tooltip | Todos/Dock/DockBar.swift |
 | A release told in steps ("what's new") | `DSFeatureCarousel` + `DSFeatureStep`: media card, title, two-line body, dots, Skip/Back · Next; host owns ← → ⏎ Esc (`FeatureTour`) | DSFeatureCarousel.swift |
 | A heading for a group | `DSSectionLabel(text:style: .caps / .quiet)` | DesignComponents.swift |
 | A text field | `.dsFieldWell()` plus your own padding | DesignComponents.swift |

@@ -547,6 +547,10 @@ enum DSDock {
     /// Notes' gold, and its active tone.
     static let notes = Color(hex: "#E5B66B")
     static let notesLight = Color(hex: "#F0CF98")
+    /// The Voice half of the split button (dictations and meeting notes):
+    /// a soft coral, warm like Notes' amber but its own.
+    static let voice = Color(hex: "#E8857A")
+    static let voiceLight = Color(hex: "#F4B4AC")
 
     static let rowTitle: Font = DSType.rowTitle(.container)
     /// The to-do row's own type: semibold read heavier than "Add to …" and

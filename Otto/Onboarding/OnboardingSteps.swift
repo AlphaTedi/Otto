@@ -271,6 +271,9 @@ struct PermissionsStepContent: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(spacing: 0) {
                     calendarRow(p)
+                    // Dictate anywhere (AI powers only): the held key and the
+                    // paste need Input Monitoring and Accessibility.
+                    if AIExperiment.isOn { DictationPermissionRow() }
                     loginRow(p)
                 }
                 if let summary = permissions.calendarSummary {
@@ -424,6 +427,35 @@ struct DonePanel: View {
                     .frame(width: 170)
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
+        }
+    }
+}
+
+/// Onboarding's row for dictation anywhere: one Grant for the two
+/// permissions it needs (PushToTalkKey, TextTarget).
+private struct DictationPermissionRow: View {
+    @State private var granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
+
+    var body: some View {
+        withPalette { p in
+            OBPermissionRow(icon: .bolt, tint: p.amber,
+                            title: L10n.t("dictation.enable"),
+                            caption: L10n.t("dictation.enableHint")) {
+                if granted {
+                    OBGrantedPill().transition(.opacity)
+                } else {
+                    OttoButton(title: L10n.t("ob.perm.grant"), key: .text("D"), size: .small,
+                               shortcutDescription: "D") {
+                        if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
+                        if !TextTarget.hasPermission { TextTarget.requestPermission() }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
+            PushToTalkDictation.shared.configure()
         }
     }
 }
