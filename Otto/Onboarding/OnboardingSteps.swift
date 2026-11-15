@@ -273,7 +273,10 @@ struct PermissionsStepContent: View {
                     calendarRow(p)
                     // Dictate anywhere (AI powers only): the held key and the
                     // paste need Input Monitoring and Accessibility.
-                    if AIExperiment.isOn { DictationPermissionRow() }
+                    if AIExperiment.isOn {
+                        DictationPermissionRow()
+                        GlobeKeyRow()
+                    }
                     loginRow(p)
                 }
                 if let summary = permissions.calendarSummary {
@@ -457,5 +460,42 @@ private struct DictationPermissionRow: View {
             granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
             PushToTalkDictation.shared.configure()
         }
+    }
+}
+
+/// macOS keeps 🌐 for itself (its dictation, emoji, input sources) and wins
+/// over Otto's hold and double tap. One click hands the key over
+/// (GlobeKeyConflict.release); shown only while it is taken. F.
+struct GlobeKeyRow: View {
+    @State private var taken = GlobeKeyConflict.isPresent
+    @State private var wasTaken = GlobeKeyConflict.isPresent
+
+    var body: some View {
+        if wasTaken {
+            withPalette { p in
+                OBPermissionRow(icon: .bolt, tint: p.amber,
+                                title: L10n.t("dictation.globeTitle"),
+                                caption: L10n.t("dictation.globeHint")) {
+                    if !taken {
+                        OBGrantedPill().transition(.opacity)
+                    } else {
+                        OttoButton(title: L10n.t("dictation.globeFix"), key: .text("F"), size: .small,
+                                   shortcutDescription: "F") { Self.fix() }
+                            .transition(.opacity)
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: GlobeKeyRow.changed)) { _ in
+                withAnimation(Motion.appear) { taken = GlobeKeyConflict.isPresent }
+            }
+        }
+    }
+
+    static let changed = Notification.Name("otto.globeKeyChanged")
+
+    /// The row's button and the onboarding's F.
+    static func fix() {
+        GlobeKeyConflict.release()
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 }

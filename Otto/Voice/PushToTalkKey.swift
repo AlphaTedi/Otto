@@ -227,4 +227,37 @@ enum GlobeKeyConflict {
     }
 
     static var isPresent: Bool { globePress || dictationDoubleTap }
+
+    /// Hands 🌐 to Otto, on the person's click (onboarding, Settings — never
+    /// on its own): "Press 🌐 key to" → Do Nothing, and Apple Dictation's
+    /// "Press 🌐 twice" shortcut → off. Apple Dictation itself stays, from
+    /// Edit › Start Dictation. The same keys System Settings writes; the shortcut is
+    /// applied by asking the system to re-read its hot keys.
+    static func release() {
+        let anyHost = kCFPreferencesAnyHost
+        let user = kCFPreferencesCurrentUser
+        if globePress {
+            let domain = "com.apple.HIToolbox" as CFString
+            CFPreferencesSetValue("AppleFnUsageType" as CFString, 0 as CFNumber, domain, user, anyHost)
+            CFPreferencesSynchronize(domain, user, anyHost)
+        }
+        if dictationDoubleTap {
+            let domain = "com.apple.symbolichotkeys" as CFString
+            let key = "AppleSymbolicHotKeys" as CFString
+            if var keys = CFPreferencesCopyValue(key, domain, user, anyHost) as? [String: Any],
+               var entry = keys["164"] as? [String: Any] {
+                entry["enabled"] = 0
+                keys["164"] = entry
+                CFPreferencesSetValue(key, keys as CFDictionary, domain, user, anyHost)
+                CFPreferencesSynchronize(domain, user, anyHost)
+            }
+        }
+        let activate = "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings"
+        if FileManager.default.isExecutableFile(atPath: activate) {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: activate)
+            task.arguments = ["-u"]
+            try? task.run()
+        }
+    }
 }

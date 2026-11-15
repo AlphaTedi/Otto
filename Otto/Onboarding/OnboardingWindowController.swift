@@ -342,6 +342,12 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         // G grants the first row still waiting for a grant (v3 §4.5).
         case (.permissions, "g"): model.permissions.grantCalendar(); return true
         case (.permissions, "l"): model.permissions.setLogin(!model.permissions.loginEnabled); return true
+        case (.permissions, "d") where AIExperiment.isOn:
+            if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
+            if !TextTarget.hasPermission { TextTarget.requestPermission() }
+            return true
+        case (.permissions, "f") where AIExperiment.isOn && GlobeKeyConflict.isPresent:
+            GlobeKeyRow.fix(); return true
         default: return false
         }
     }
