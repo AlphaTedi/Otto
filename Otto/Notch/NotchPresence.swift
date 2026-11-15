@@ -390,8 +390,9 @@ struct NotchActivityView: View {
     /// The band's height under the housing (notices only).
     static let bandHeight: CGFloat = DSSize.controlLG
     /// Each wing beside the housing: just the dot or the bars, close to the
-    /// housing (Marcello, 2026-11-15 — 36 left a gap).
-    static let wingWidth: CGFloat = DSSize.controlXS
+    /// housing, with a few points to the outer edge (Marcello, 2026-11-15 —
+    /// 36 left a gap, 24 touched the edge).
+    static let wingWidth: CGFloat = DSSize.controlSM
 
     /// Notices take the band; everything else, the wings.
     static func usesBand(_ state: NotchPresenceState) -> Bool {
