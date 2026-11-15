@@ -389,8 +389,9 @@ struct NotchActivityView: View {
 
     /// The band's height under the housing (notices only).
     static let bandHeight: CGFloat = DSSize.controlLG
-    /// Each wing beside the housing.
-    static let wingWidth: CGFloat = DSSize.controlLG
+    /// Each wing beside the housing: just the dot or the bars, close to the
+    /// housing (Marcello, 2026-11-15 — 36 left a gap).
+    static let wingWidth: CGFloat = DSSize.controlXS
 
     /// Notices take the band; everything else, the wings.
     static func usesBand(_ state: NotchPresenceState) -> Bool {
@@ -450,25 +451,35 @@ struct NotchActivityView: View {
     }
 }
 
-/// Push-to-talk's few bars: the recorder's live level, flat until you speak
-/// — never a pulse, which looked like voice before any.
+/// Push-to-talk's few bars: the recorder's last few levels, flat until you
+/// speak — never a pulse, which looked like voice before any. Shaped so a
+/// normal voice already fills most of the height (Marcello, 2026-11-15):
+/// a small gate keeps room noise flat, a square root lifts the quiet end.
 private struct DictationLevels: View {
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
 
     /// Middle bars reach highest, like a small equaliser.
-    private static let weights: [CGFloat] = [0.55, 1, 0.8, 0.45]
+    private static let weights: [CGFloat] = [0.7, 1, 0.85, 0.6]
     private static let barWidth: CGFloat = 2.5
+    private static let gate: CGFloat = 0.08
 
     var body: some View {
+        let recent = Array(transcriber.levels.suffix(Self.weights.count))
+        let padded = Array(repeating: CGFloat(0), count: Self.weights.count - recent.count) + recent
         HStack(spacing: DSSpace.xxs) {
             ForEach(Self.weights.indices, id: \.self) { i in
                 Capsule()
                     .fill(DSColor.onNotchSurface.opacity(0.6))
                     .frame(width: Self.barWidth,
-                           height: Self.barWidth + (DSSpace.l - Self.barWidth) * min(1, transcriber.level * Self.weights[i] * 1.4))
+                           height: Self.barWidth + (DSSpace.l - Self.barWidth) * Self.shape(padded[i]) * Self.weights[i])
             }
         }
         .frame(height: DSSpace.l)
-        .animation(Motion.press, value: transcriber.level)
+        .animation(Motion.press, value: transcriber.levels.count)
+    }
+
+    private static func shape(_ level: CGFloat) -> CGFloat {
+        let open = max(0, level - gate) / (1 - gate)
+        return min(1, open.squareRoot() * 1.5)
     }
 }
