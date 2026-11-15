@@ -17,8 +17,13 @@ import SwiftUI
 //     the same clips and scenes play in both;
 //   • 16 under the media to the title (`cardTitle`), 4 to the body (`body`,
 //     two lines reserved so the buttons never move between steps);
+//   • one left edge for everything: media, title, body and dots (no
+//     inset of their own — 2026-11-15, the dots sat 4 left of the text);
 //   • controls on one row: dots on the left (6, the current one a 16
-//     capsule), Skip/Back ghost and Next/primary `sm` (28) on the right.
+//     capsule), Skip/Back ghost and Next primary on the right, `md` (32)
+//     CAPSULES: in the notch's foot they sit 16 from the side and the
+//     bottom, and only a capsule's curve runs concentric with the
+//     silhouette's round corner — an 8-pt corner there read as off.
 //
 // Keys belong to the host (FeatureTour): ← → step, ⏎ next, Esc closes.
 
@@ -91,17 +96,16 @@ struct DSFeatureCarousel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, DSSpace.xxl)
-            .padding(.horizontal, DSSpace.xs)
 
             HStack(spacing: DSSpace.m) {
                 dots
                 Spacer(minLength: DSSpace.m)
-                PrimaryActionButton(title: index == 0 ? skipTitle : backTitle, variant: .ghost, size: .sm) {
+                PrimaryActionButton(title: index == 0 ? skipTitle : backTitle, variant: .ghost, size: .md, pill: true) {
                     index == 0 ? onSkip() : onBack()
                 }
                 .ottoTooltip(index == 0 ? skipTitle : backTitle, shortcut: index == 0 ? "esc" : "\u{2190}")
-                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}", size: .sm,
-                                    action: onNext)
+                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}", size: .md,
+                                    pill: true, action: onNext)
             }
             .padding(.top, DSSpace.xxl)
         }
