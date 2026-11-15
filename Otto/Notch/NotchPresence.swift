@@ -390,6 +390,8 @@ struct NotchActivityView: View {
     let state: NotchPresenceState
     /// The camera housing's width, which the wings flank.
     var notchWidth: CGFloat = 0
+    /// The silhouette's bottom corner radius, for controls concentric with it.
+    var cornerRadius: CGFloat = DSRadius.control
 
     /// The band's height under the housing (notices only).
     static let bandHeight: CGFloat = DSSize.controlLG
@@ -414,7 +416,7 @@ struct NotchActivityView: View {
     var body: some View {
         Group {
             if state == .dictatingLocked {
-                LockedDictationBar()
+                LockedDictationBar(outerRadius: cornerRadius)
                     .frame(height: Self.bandHeight)
             } else if case .notice(let text) = state {
                 Text(text)
@@ -466,26 +468,36 @@ struct NotchActivityView: View {
 /// clicks are read by NotchController against each half, because the closed
 /// notch never activates and a SwiftUI button there would need two clicks.
 private struct LockedDictationBar: View {
+    /// The notch's bottom corner radius.
+    let outerRadius: CGFloat
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
-    private static let disc: CGFloat = DSSize.controlSM
+
+    /// The icon-button size of the design system's xs.
+    private static let side: CGFloat = DSSize.controlXS
+    /// Equal on the bottom and the sides, so each button's corner is
+    /// concentric with the notch's: radius = outer − inset (Marcello,
+    /// 2026-11-15 — round and edge-tight read wrong).
+    private static var inset: CGFloat { (NotchActivityView.bandHeight - side) / 2 }
+    private var radius: CGFloat { max(DSRadius.checkbox, outerRadius - Self.inset) }
 
     var body: some View {
         HStack(spacing: DSSpace.l) {
-            OttoIcon("xmark", pointSize: 11)
-                .foregroundStyle(DSColor.onNotchSurface)
-                .frame(width: Self.disc, height: Self.disc)
-                .background(Circle().fill(DSColor.onNotchSurface.opacity(0.22)))
+            key("xmark", fill: DSColor.onNotchSurface.opacity(0.22), glyph: DSColor.onNotchSurface)
                 .accessibilityLabel(L10n.t("voice.close"))
             DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface)
                 .frame(maxWidth: .infinity)
                 .frame(height: DSSpace.xxl)
-            OttoIcon("checkmark", pointSize: 11)
-                .foregroundStyle(DSColor.notchSurface)
-                .frame(width: Self.disc, height: Self.disc)
-                .background(Circle().fill(DSColor.onNotchSurface))
+            key("checkmark", fill: DSColor.onNotchSurface, glyph: DSColor.notchSurface)
                 .accessibilityLabel(L10n.t("dictation.finish"))
         }
-        .padding(.horizontal, DSSpace.xs)
+        .padding(.horizontal, Self.inset)
+    }
+
+    private func key(_ symbol: String, fill: Color, glyph: Color) -> some View {
+        OttoIcon(symbol, pointSize: 10)
+            .foregroundStyle(glyph)
+            .frame(width: Self.side, height: Self.side)
+            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
     }
 }
 

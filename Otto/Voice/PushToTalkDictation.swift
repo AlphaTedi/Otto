@@ -115,6 +115,12 @@ final class PushToTalkDictation: ObservableObject {
             show(.notice(L10n.t("voice.err.nothingHeard.short")), for: 2)
             return
         }
+        // Asked again now: an Electron app builds its tree only after the
+        // first question (TextTarget.exposeTree), at the key press.
+        if let before = target, !before.isEditable,
+           NSWorkspace.shared.frontmostApplication?.processIdentifier == before.pid {
+            target = TextTarget.current()
+        }
         TranscriptStore.shared.add(text, appBundleID: target?.bundleID, appName: target?.appName)
         if let target, target.isEditable, TextTarget.hasPermission {
             TextTarget.paste(text)

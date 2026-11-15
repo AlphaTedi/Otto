@@ -293,7 +293,7 @@ struct NotchShapeView: View {
                 } else if let presenceState, presenceState.isActivity {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: currentHeight - NotchActivityView.bandHeight)
-                        NotchActivityView(state: presenceState)
+                        NotchActivityView(state: presenceState, cornerRadius: bottomCornerRadius)
                     }
                     .frame(width: currentWidth - currentFilletRadius * 2, height: currentHeight)
                 } else if let presenceState {

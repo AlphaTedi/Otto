@@ -39,6 +39,7 @@ struct TextTarget {
             return TextTarget(appName: app?.localizedName, bundleID: app?.bundleIdentifier,
                               pid: app?.processIdentifier, isEditable: false)
         }
+        if let pid = app?.processIdentifier { exposeTree(pid) }
         let system = AXUIElementCreateSystemWide()
         var focused: CFTypeRef?
         let editable: Bool
@@ -50,6 +51,16 @@ struct TextTarget {
         }
         return TextTarget(appName: app?.localizedName, bundleID: app?.bundleIdentifier,
                           pid: app?.processIdentifier, isEditable: editable)
+    }
+
+    /// Electron apps (Claude, Slack, VS Code…) hide their accessibility tree
+    /// until an assistive app asks for it, so all macOS reports is "a
+    /// window" and the field looked like nowhere to paste (2026-11-15).
+    /// AXManualAccessibility is the switch Electron documents for this; it
+    /// is what screen readers and Wispr Flow set. Harmless elsewhere.
+    static func exposeTree(_ pid: pid_t) {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
     /// Text fields, text areas, search and combo boxes; and anything whose
@@ -73,6 +84,31 @@ struct TextTarget {
         }
         return false
     }
+
+    #if DEBUG || OTTO_LAB
+    /// What Accessibility reports for the focused element, for `ptt-status`.
+    @MainActor
+    static func probe() -> String {
+        let app = NSWorkspace.shared.frontmostApplication
+        var out = "front=\(app?.bundleIdentifier ?? "-")"
+        if let pid = app?.processIdentifier {
+            exposeTree(pid)
+            let appElement = AXUIElementCreateApplication(pid)
+            var focused: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focused)
+            out += " appFocusedErr=\(err.rawValue)"
+        }
+        let system = AXUIElementCreateSystemWide()
+        var focused: CFTypeRef?
+        let err = AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused)
+        out += " sysFocusedErr=\(err.rawValue)"
+        if err == .success, let element = focused, CFGetTypeID(element) == AXUIElementGetTypeID() {
+            let el = element as! AXUIElement // swiftlint:disable:this force_cast
+            out += " role=\(string(el, kAXRoleAttribute) ?? "-") editable=\(isTextInput(el))"
+        }
+        return out
+    }
+    #endif
 
     private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
         var value: CFTypeRef?

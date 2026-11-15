@@ -92,7 +92,8 @@ final class DialKit {
                         + "enabled=\(AppState.shared.settings.dictationEnabled) ai=\(AIExperiment.isOn) "
                         + "phase=\(PushToTalkDictation.shared.phase) "
                         + "globePress=\(GlobeKeyConflict.globePress) globeTwice=\(GlobeKeyConflict.dictationDoubleTap) "
-                        + "intercepting=\(PushToTalkKey.shared.isIntercepting) fnEvents=\(PushToTalkKey.shared.fnEvents)\n"
+                        + "intercepting=\(PushToTalkKey.shared.isIntercepting) fnEvents=\(PushToTalkKey.shared.fnEvents) "
+                        + TextTarget.probe() + "\n"
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                     try? PushToTalkKey.shared.trace.joined(separator: "\n")
                         .write(toFile: "/tmp/otto-ptt-log.txt", atomically: true, encoding: .utf8)
