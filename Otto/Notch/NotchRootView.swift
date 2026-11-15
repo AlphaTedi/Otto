@@ -23,6 +23,7 @@ struct NotchRootView: View {
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @AppStorage(DockExperiment.key) private var containerDock = false
     @ObservedObject private var recorder = MeetingRecorder.shared
+    @ObservedObject private var tour = FeatureTour.shared
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -47,7 +48,8 @@ struct NotchRootView: View {
                     .transition(.opacity.animation(NotchAnimation.contentOut))
                 // The B3 dock's glass bar, OUTSIDE the silhouette's mask so
                 // the glass can see what is behind it (DockBarLayer).
-                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), recorder.offer == nil {
+                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), recorder.offer == nil,
+                   !tour.isPresented {
                     // Leaves at once on collapse: it is outside the clip
                     // (glass must see the desktop), so it may not linger
                     // over a closing notch. It enters on its own, late.
@@ -106,6 +108,11 @@ struct NotchRootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .transition(.opacity)
+        } else if notchLayout == .container, tour.isPresented {
+            // A release's "what's new": the notch holds the carousel and
+            // nothing else, like the notetaker offer.
+            FeatureTourView()
+                .transition(.opacity)
         } else if notchLayout == .container {
             TodoTabView()
                 // TOP-aligned, explicitly. The default alignment of a max
@@ -349,3 +356,23 @@ private struct DockBarLayer: View {
     }
 }
 
+
+/// The feature carousel inside the open notch, on the dock's grid: as far
+/// from the sides as the bar's round buttons, and from the foot.
+private struct FeatureTourView: View {
+    @ObservedObject private var tour = FeatureTour.shared
+    @ObservedObject private var controller = NotchController.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+            DSFeatureCarousel(steps: tour.steps, index: tour.index,
+                              skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
+                              nextTitle: L10n.t("tour.next"), finishTitle: L10n.t("tour.start"),
+                              onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
+                .padding(.horizontal, NotchContainerMetrics.barInFrame)
+                .padding(.bottom, NotchContainerMetrics.barInset - NotchContainerMetrics.frameFootGap)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}

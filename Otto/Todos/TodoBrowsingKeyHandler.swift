@@ -77,6 +77,12 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
             // "Want notes and to-dos?": ⏎ starts the notetaker, Esc says no.
             if MeetingRecorder.shared.offer != nil,
                MeetingRecorder.shared.handleOfferKey(keyCode: keyCode) { return true }
+            // The feature carousel: ← → ⏎ Esc, and nothing reaches the
+            // list hidden behind it.
+            if FeatureTour.shared.isPresented {
+                _ = FeatureTour.shared.handleKey(keyCode: keyCode)
+                return !cmd
+            }
             if VoiceDictation.shared.isActive {
                 if cmd, shift, keyCode == 9 { VoiceDictation.shared.finish(); return true }
                 if VoiceDictation.shared.handleKey(keyCode: keyCode) { return true }

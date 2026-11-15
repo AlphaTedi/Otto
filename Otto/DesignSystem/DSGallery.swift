@@ -93,6 +93,17 @@ private struct DSGallerySurface: View {
                 }
             }
 
+            group("Feature carousel") {
+                DSFeatureCarousel(steps: [
+                    DSFeatureStep(title: "Talk to Otto", body: "Say what you need to do; Otto writes it down.") {
+                        LinearGradient(colors: [DSColor.CategoryPalette.green.opacity(0.3), .clear],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    },
+                    DSFeatureStep(title: "Meeting notes", body: "A summary and the action items.") { Color.clear },
+                ], index: 0, mediaHeight: DSSize.controlXL * 4, onBack: {}, onNext: {}, onSkip: {})
+                .frame(width: 520, height: 300)
+            }
+
             group("Media banner") {
                 DSMediaBanner(title: "New AI features with Otto", subtitle: "Record meetings, take notes and more",
                               secondaryTitle: "Dismiss", primaryTitle: "Update", onPrimary: {}) {

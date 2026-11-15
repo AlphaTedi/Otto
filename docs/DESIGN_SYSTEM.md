@@ -206,6 +206,11 @@ Rules:
 | A space tab | `SpacePill(title:fill:isActive:count:size:)`, `.sm` in the tab row | DesignComponents.swift |
 | A voice being heard | `DSWaveform(levels:tint:)`: recent levels as bars, newest right | DesignComponents.swift |
 | "Otto is listening" | `DSRecordingDot(size:breathes:)`, red `DSColor.recording`; breathes on `Motion.breathe` | DesignComponents.swift |
+| "Still recording", closed notch | `DSLiveWaveform(bars:tint:height:)`: bars that keep moving, not levels; still under Reduce Motion | DesignComponents.swift |
+| How far a long job has got | `DSProgressBar(value:)`: 0…1, or nil for a sweeping segment (`Motion.sweep`) | DesignComponents.swift |
+| A floating control in the notch | `DSButtonStyle(variant: .glass, glassTint:)`: the dock's Liquid Glass (`notchGlass`) | DSButtons.swift |
+| A release worth showing | `DSMediaBanner`: media 192×144 on the left, title, line, actions on the text's edge; `DSLoopingVideo` for clips | DSMediaBanner.swift |
+| A release told in steps ("what's new") | `DSFeatureCarousel` + `DSFeatureStep`: media card, title, two-line body, dots, Skip/Back · Next; host owns ← → ⏎ Esc (`FeatureTour`) | DSFeatureCarousel.swift |
 | A heading for a group | `DSSectionLabel(text:style: .caps / .quiet)` | DesignComponents.swift |
 | A text field | `.dsFieldWell()` plus your own padding | DesignComponents.swift |
 | A menu | rows of `DSMenuRow(...)` in a `VStack`, `.padding(OttoMenuStyle.padding)`, `.ottoMenuSurface()`, placed with `.menuAnchor` / `.anchoredMenu` | DSMenu.swift |

@@ -552,6 +552,8 @@ final class TodoStore: ObservableObject {
             || VoiceDictation.shared.isActive
             || MeetingRecorder.shared.isRecording
             || MeetingRecorder.shared.offer != nil
+            // A release's feature carousel (FeatureTour).
+            || FeatureTour.shared.isPresented
             // An Otto Lab review tool is in use on the notch.
             || LabPin.isOn
     }

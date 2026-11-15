@@ -86,6 +86,8 @@ final class DialKit {
                     }
                 } else if command.hasPrefix("lab ") {
                     LabTools.shared.debug(command)
+                } else if command == "tour-next" {
+                    FeatureTour.shared.next()
                 } else if command == "reset" {
                     DialStager.reset(collapse: true)
                 } else if let state = DialState(rawValue: command) {
@@ -101,7 +103,7 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
-    case updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
+    case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
 
@@ -113,7 +115,7 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
-        case .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
+        case .featureTour, .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             return "Updates"
         }
     }
@@ -138,6 +140,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .summaryFailed: return "Summary failed"
         case .settings: return "Settings › AI"
         case .updateAvailable: return "Update available: Dismiss / Update"
+        case .featureTour: return "Feature carousel (what's new)"
         case .updateFeatured: return "Featured release: media banner"
         case .updateDownloading: return "Downloading (size unknown)"
         case .updateProgress: return "Downloading, 60 %"
@@ -288,6 +291,9 @@ enum DialStager {
         case .settings:
             AppState.shared.pendingSettingsSection = .ai
             SettingsWindowController.show()
+        case .featureTour:
+            toBrowsing()
+            FeatureTour.shared.present(.aiPowers)
         case .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             toBrowsing()
             notch.triggerExpand()
@@ -311,6 +317,7 @@ enum DialStager {
         MeetingRecorder.shared.stageLastNote(nil)
         MeetingRecorder.shared.withdrawOffer()
         UpdateController.shared.stage(.idle)
+        if FeatureTour.shared.isPresented { FeatureTour.shared.close() }
         if collapse { NotchController.shared.forceCollapse() }
     }
 

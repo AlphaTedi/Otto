@@ -1,0 +1,108 @@
+import SwiftUI
+
+// MARK: - FeatureTour: the "what's new" carousel in the notch
+//
+// A release with something to show opens the notch onto a few steps
+// (DSFeatureCarousel) instead of the list. It is shown once per tour id, can
+// always be skipped, and its last button takes you into the feature.
+// Keyboard: ← → step, ⏎ next, Esc skips (TodoBrowsingKeyHandler).
+
+@MainActor
+final class FeatureTour: ObservableObject {
+    static let shared = FeatureTour()
+
+    struct Tour {
+        let id: String
+        let steps: () -> [DSFeatureStep]
+        /// What "Get started" does once the carousel has closed.
+        let finish: @MainActor () -> Void
+    }
+
+    @Published private(set) var current: Tour?
+    @Published private(set) var index = 0
+    private(set) var steps: [DSFeatureStep] = []
+
+    var isPresented: Bool { current != nil }
+
+    private static let seenKey = "featureToursSeen"
+
+    func hasSeen(_ tour: Tour) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []).contains(tour.id)
+    }
+
+    /// Shows the tour unless it has already been seen. The call site is the
+    /// release that ships it (e.g. on the first notch open after updating).
+    func presentIfUnseen(_ tour: Tour) {
+        guard !hasSeen(tour) else { return }
+        present(tour)
+    }
+
+    func present(_ tour: Tour) {
+        steps = tour.steps()
+        withAnimation(Motion.contentHug) {
+            index = 0
+            current = tour
+        }
+        NotchController.shared.triggerExpand()
+    }
+
+    func next() {
+        guard let tour = current else { return }
+        if index >= steps.count - 1 {
+            close()
+            tour.finish()
+        } else {
+            withAnimation(Motion.contentHug) { index += 1 }
+        }
+    }
+
+    func back() {
+        guard index > 0 else { return }
+        withAnimation(Motion.contentHug) { index -= 1 }
+    }
+
+    /// Skip, Esc or the end: the tour counts as seen either way.
+    func close() {
+        guard let tour = current else { return }
+        var seen = UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []
+        if !seen.contains(tour.id) { seen.append(tour.id) }
+        UserDefaults.standard.set(seen, forKey: Self.seenKey)
+        withAnimation(Motion.contentHug) { current = nil }
+    }
+
+    func handleKey(keyCode: UInt16) -> Bool {
+        switch keyCode {
+        case 123: back()                 // ←
+        case 124, 36, 76: next()         // →, ⏎
+        case 53: close()                 // Esc
+        default: return false
+        }
+        return true
+    }
+}
+
+@MainActor
+extension FeatureTour.Tour {
+    /// The AI powers release: talk, sort, meetings.
+    static let aiPowers = FeatureTour.Tour(
+        id: "ai-powers-1",
+        steps: {
+            [
+                DSFeatureStep(title: L10n.t("tour.ai.talk.title"), body: L10n.t("tour.ai.talk.body")) {
+                    TalkToOttoMedia()
+                },
+                DSFeatureStep(title: L10n.t("tour.ai.sort.title"), body: L10n.t("tour.ai.sort.body")) {
+                    AIFeatureMedia(bleeds: false)
+                },
+                DSFeatureStep(title: L10n.t("tour.ai.meet.title"), body: L10n.t("tour.ai.meet.body")) {
+                    MeetingNotesMedia()
+                },
+            ]
+        },
+        finish: {
+            // Into the feature: the caret in the first row, the mic beside it.
+            TodoStore.shared.setMode(.browsing)
+            TodoStore.shared.draftWantsFocus = true
+        }
+    )
+}
