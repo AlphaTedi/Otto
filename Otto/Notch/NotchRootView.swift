@@ -303,7 +303,8 @@ private struct DockBarLayer: View {
             if !editingNote, store.showsSpaceBar, !dock.isCreatingSpace {
                 UpdateAlertCard()
                     .padding(.horizontal, NotchContainerMetrics.barInset)
-                    .padding(.bottom, DSSpace.m)
+                    // Clear of the bar (2026-11-15: 8 read as stuck to it).
+                    .padding(.bottom, DSSpace.xl)
                     .frame(width: controller.containerBodyWidth)
                     .onHover { if $0 { controller.cancelCollapse() } }
             }

@@ -66,7 +66,9 @@ struct UpdateAlertCard: View {
             }
             .padding(.vertical, DSSpace.l)
             .padding(.leading, DSSpace.l)
-            .padding(.trailing, DSSpace.l)
+            // The buttons as far from the right edge as from the top and
+            // bottom: the card is the 40-pt icon tall, they are 24.
+            .padding(.trailing, DSSpace.l + (DSSize.controlXL - DSSize.controlXS) / 2)
             .background(Color.clear.notchGlass(in: DSShape.squircle(DSRadius.menu)))
             .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
             .transition(DSTransition.rise())
