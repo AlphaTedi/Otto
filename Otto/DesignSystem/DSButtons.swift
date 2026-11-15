@@ -152,9 +152,6 @@ struct DSButtonStyle: ButtonStyle {
     /// An icon-only button drawn as a circle, like the dock's round buttons
     /// (implies `square`).
     var circle = false
-    /// A word button drawn as a capsule: where it sits concentric with a
-    /// round corner (the feature carousel, in the notch's foot).
-    var pill = false
     /// 0…1 — a fill growing from the leading edge, under the label: the
     /// auto-snooze countdown. Nil draws nothing.
     var progress: CGFloat? = nil
@@ -196,7 +193,7 @@ private struct DSButtonBody: View {
     }
 
     var body: some View {
-        let shape = style.circle || style.pill
+        let shape = style.circle
             ? RoundedRectangle(cornerRadius: style.size.height / 2, style: .circular)
             : DSShape.squircle(style.size.radius)
         configuration.label
@@ -254,8 +251,6 @@ struct PrimaryActionButton: View {
     /// Form buttons span the panel; a button sitting inline next to other
     /// content (Join, on a meeting card) hugs its label.
     var fillsWidth: Bool = false
-    /// A capsule instead of the rounded rectangle (DSButtonStyle.pill).
-    var pill: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -271,6 +266,6 @@ struct PrimaryActionButton: View {
                 }
             }
         }
-        .buttonStyle(DSButtonStyle(variant: variant, size: size, fillsWidth: fillsWidth, pill: pill))
+        .buttonStyle(DSButtonStyle(variant: variant, size: size, fillsWidth: fillsWidth))
     }
 }

@@ -17,13 +17,12 @@ import SwiftUI
 //     the same clips and scenes play in both;
 //   • 16 under the media to the title (`cardTitle`), 4 to the body (`body`,
 //     two lines reserved so the buttons never move between steps);
-//   • one left edge for everything: media, title, body and dots (no
-//     inset of their own — 2026-11-15, the dots sat 4 left of the text);
+//   • text, dots and buttons indented 12 (`inset`) from the media card's
+//     edges, all on the same two lines left and right, and 12 from the
+//     foot under the buttons (2026-11-15);
 //   • controls on one row: dots on the left (6, the current one a 16
-//     capsule), Skip/Back ghost and Next primary on the right, `md` (32)
-//     CAPSULES: in the notch's foot they sit 16 from the side and the
-//     bottom, and only a capsule's curve runs concentric with the
-//     silhouette's round corner — an 8-pt corner there read as off.
+//     capsule), Skip/Back ghost and Next primary `sm` (28) on the right —
+//     the design system's buttons, unchanged.
 //
 // Keys belong to the host (FeatureTour): ← → step, ⏎ next, Esc closes.
 
@@ -57,6 +56,11 @@ struct DSFeatureCarousel: View {
     /// Which way the last step change went, for the slide.
     @State private var forward = true
     @State private var shown = 0
+
+    /// Text, dots and buttons sit this far in from the media card's edges
+    /// and from the foot: indented under the picture, not flush with it
+    /// (Marcello, 2026-11-15).
+    static let inset: CGFloat = DSSpace.xl
 
     private var step: DSFeatureStep { steps[min(max(index, 0), steps.count - 1)] }
     private var isLast: Bool { index >= steps.count - 1 }
@@ -96,18 +100,21 @@ struct DSFeatureCarousel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, DSSpace.xxl)
+            .padding(.horizontal, Self.inset)
 
             HStack(spacing: DSSpace.m) {
                 dots
                 Spacer(minLength: DSSpace.m)
-                PrimaryActionButton(title: index == 0 ? skipTitle : backTitle, variant: .ghost, size: .md, pill: true) {
+                PrimaryActionButton(title: index == 0 ? skipTitle : backTitle, variant: .ghost, size: .sm) {
                     index == 0 ? onSkip() : onBack()
                 }
                 .ottoTooltip(index == 0 ? skipTitle : backTitle, shortcut: index == 0 ? "esc" : "\u{2190}")
-                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}", size: .md,
-                                    pill: true, action: onNext)
+                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}", size: .sm,
+                                    action: onNext)
             }
             .padding(.top, DSSpace.xxl)
+            // The same inset under the row as at its sides.
+            .padding([.horizontal, .bottom], Self.inset)
         }
         .onChange(of: index) { new in
             forward = new >= shown
