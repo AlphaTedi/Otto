@@ -17,8 +17,8 @@ import SwiftUI
 //     thumbnail inside it;
 //   • the text column inset 16 on every side, title `cardTitle`, body
 //     `meta`, 4 between them;
-//   • actions bottom-right, `sm` (28), 8 apart: secondary ghost, primary
-//     filled — as far from the right edge as from the bottom (16);
+//   • actions bottom-left on the text's edge, `sm` (28), 8 apart: primary
+//     filled first, then the ghost secondary; 16 from the bottom;
 //   • radius `menu` (20) and the dock's Liquid Glass, like the plain banner.
 
 struct DSMediaBanner<Media: View>: View {
@@ -54,12 +54,14 @@ struct DSMediaBanner<Media: View>: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: DSSpace.m)
+                // On the text's left edge (2026-11-15). The filled primary
+                // leads, so its edge — not a ghost's invisible one — is the
+                // one that lines up with the words above.
                 HStack(spacing: DSSpace.m) {
-                    Spacer(minLength: 0)
+                    PrimaryActionButton(title: primaryTitle, size: .sm, action: onPrimary)
                     if let secondaryTitle {
                         PrimaryActionButton(title: secondaryTitle, variant: .ghost, size: .sm, action: onSecondary)
                     }
-                    PrimaryActionButton(title: primaryTitle, size: .sm, action: onPrimary)
                 }
             }
             .padding(DSSpace.xxl)
