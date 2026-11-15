@@ -90,7 +90,8 @@ final class DialKit {
                     let line = "listen=\(PushToTalkKey.hasPermission) ax=\(TextTarget.hasPermission) "
                         + "tap=\(PushToTalkKey.shared.isRunning) key=\(AppState.shared.settings.dictationKey) "
                         + "enabled=\(AppState.shared.settings.dictationEnabled) ai=\(AIExperiment.isOn) "
-                        + "phase=\(PushToTalkDictation.shared.phase)\n"
+                        + "phase=\(PushToTalkDictation.shared.phase) "
+                        + "globePress=\(GlobeKeyConflict.globePress) globeTwice=\(GlobeKeyConflict.dictationDoubleTap)\n"
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                 } else if command.hasPrefix("ptt-text ") {
                     // As if the key were released having heard this text.

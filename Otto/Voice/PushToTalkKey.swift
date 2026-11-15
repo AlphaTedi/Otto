@@ -200,3 +200,31 @@ final class PushToTalkKey {
         }
     }
 }
+
+/// macOS's own uses of 🌐, which fire alongside Otto's and win the screen:
+/// "Press 🌐 key to" (input source, emoji, Apple's dictation) and Apple
+/// Dictation's "Press 🌐 twice" shortcut — the green mic that appeared on a
+/// double tap (Marcello, 2026-11-15). Read, never written: they are the
+/// person's settings, and Settings › Dictation shows how to turn them off,
+/// as Wispr Flow asks too.
+enum GlobeKeyConflict {
+    /// "Press 🌐 key to" is anything but Do Nothing.
+    static var globePress: Bool {
+        (UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int ?? 0) != 0
+    }
+
+    /// Apple Dictation's shortcut is "Press 🌐 twice" (symbolic hot key 164,
+    /// the secondary-Fn modifier).
+    static var dictationDoubleTap: Bool {
+        guard let keys = UserDefaults(suiteName: "com.apple.symbolichotkeys")?
+                .dictionary(forKey: "AppleSymbolicHotKeys"),
+              let entry = keys["164"] as? [String: Any],
+              (entry["enabled"] as? Int ?? (entry["enabled"] as? Bool == true ? 1 : 0)) != 0,
+              let value = entry["value"] as? [String: Any],
+              let parameters = value["parameters"] as? [Int], let first = parameters.first
+        else { return false }
+        return first == Int(CGEventFlags.maskSecondaryFn.rawValue)
+    }
+
+    static var isPresent: Bool { globePress || dictationDoubleTap }
+}

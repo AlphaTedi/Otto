@@ -7,6 +7,7 @@ struct DictationSettingsSection: View {
     @ObservedObject private var app = AppState.shared
     @State private var listens = PushToTalkKey.hasPermission
     @State private var pastes = TextTarget.hasPermission
+    @State private var globeTaken = GlobeKeyConflict.isPresent
 
     var body: some View {
         Section {
@@ -16,7 +17,7 @@ struct DictationSettingsSection: View {
                     set: { value in app.updateSettings { $0.dictationEnabled = value } }))
             }
             SettingRow(title: L10n.t("dictation.key"),
-                       subtitle: app.settings.dictationKey == .fn ? L10n.t("dictation.fnHint") : nil) {
+                       subtitle: app.settings.dictationKey == .fn && globeTaken ? L10n.t("dictation.fnHint") : nil) {
                 Picker(L10n.t("dictation.key"), selection: Binding(
                     get: { app.settings.dictationKey },
                     set: { value in app.updateSettings { $0.dictationKey = value } })) {
@@ -25,7 +26,7 @@ struct DictationSettingsSection: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            if app.settings.dictationKey == .fn {
+            if app.settings.dictationKey == .fn && globeTaken {
                 HStack {
                     Spacer()
                     Button(L10n.t("dictation.keyboardSettings")) {
@@ -70,6 +71,7 @@ struct DictationSettingsSection: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             listens = PushToTalkKey.hasPermission
             pastes = TextTarget.hasPermission
+            globeTaken = GlobeKeyConflict.isPresent
             PushToTalkDictation.shared.configure()
         }
     }
