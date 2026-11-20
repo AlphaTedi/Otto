@@ -1019,7 +1019,7 @@ private struct NoteEntryRow: View {
                 Text(Self.stamp(note.updatedAt))
                     // The system face, like every other date in the app
                     // (2026-09-25 spec: monospace is for code only).
-                    .font(.system(size: 12))
+                    .font(DSType.stamp)
                     .foregroundStyle(usesDock ? DSDock.text3 : DSColor.textHint)
                     .fixedSize()
                     .opacity(showsActions ? 0 : 1)

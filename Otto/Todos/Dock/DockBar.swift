@@ -162,7 +162,9 @@ struct DockSplitButton: View {
     @State private var hovered: Int?
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Air either side of the hairline: the two glyphs sat on top of each
+        // other (Marcello, 2026-11-21).
+        HStack(spacing: DSSpace.xs) {
             half(left, index: 0)
             Rectangle().fill(DSDock.stepLine)
                 .frame(width: DSSize.hairline, height: NotchContainerMetrics.roundIcon)

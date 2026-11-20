@@ -152,8 +152,9 @@ enum DockGlyph: String {
     case textStyle = "text-bold"
     case link = "link-04"
     case mic = "mic-01"
-    /// The Voice page (meetings + dictations): a waveform, not the mic the
-    /// first row's dictation button wears (Marcello, 2026-11-20).
+    /// The Voice page (meetings + dictations): a speech bubble with a voice
+    /// in it — not the first row's mic, not a recording waveform
+    /// (Marcello, 2026-11-21).
     case voice = "voice"
 }
 

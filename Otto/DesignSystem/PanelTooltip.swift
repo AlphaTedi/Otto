@@ -37,9 +37,10 @@ private struct PanelTooltip: ViewModifier {
             .onHover { hovering in
                 pending?.cancel()
                 if hovering {
-                    // The system's own delay, near enough.
+                    // Long enough that passing over a control shows nothing;
+                    // 0.7 s popped up on every hover (Marcello, 2026-11-21).
                     pending = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 700_000_000)
+                        try? await Task.sleep(nanoseconds: 1_200_000_000)
                         guard !Task.isCancelled else { return }
                         withAnimation(Motion.hintFade) { shown = true }
                     }

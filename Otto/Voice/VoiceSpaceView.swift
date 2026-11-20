@@ -68,7 +68,7 @@ struct VoiceSpaceView: View {
                     .lineLimit(1)
                 Text(summary.map(String.init)?.replacingOccurrences(of: "- ", with: "")
                      ?? (note.transcript == nil ? L10n.t("voice.noRecording") : L10n.t("meeting.transcript")))
-                    .font(DSType.meta)
+                    .font(DSType.body)
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
             }
@@ -77,8 +77,8 @@ struct VoiceSpaceView: View {
                 if note.digest != nil {
                     OttoIcon("sparkles", pointSize: 12).foregroundStyle(palette.textTertiary)
                 }
-                Text(Self.shortDay(start))
-                    .font(DSType.meta)
+                Text(Self.stamp(start))
+                    .font(DSType.stamp)
                     .foregroundStyle(palette.textTertiary)
                     .lineLimit(1)
                     .fixedSize()
@@ -104,18 +104,11 @@ struct VoiceSpaceView: View {
                           AppState.shared.settings.dictationRetentionDays))
         } else {
             ScrollView {
+                // One list, newest first: the stamp says when (Marcello,
+                // 2026-11-21 — no day groups).
                 VStack(alignment: .leading, spacing: DSSpace.xs) {
-                    let flat = transcripts.items
-                    ForEach(transcripts.byDay, id: \.label) { group in
-                        // Sentence case, not the caps of DSSectionLabel.
-                        Text(group.label)
-                            .font(DSType.meta)
-                            .foregroundStyle(palette.textTertiary)
-                            .padding(.horizontal, NotchContainerMetrics.rowPadding)
-                            .padding(.top, DSSpace.m)
-                        ForEach(group.items) { item in
-                            dictationRow(item, index: flat.firstIndex(of: item) ?? 0)
-                        }
+                    ForEach(Array(transcripts.items.enumerated()), id: \.element.id) { index, item in
+                        dictationRow(item, index: index)
                     }
                     Text(String(format: L10n.t("voice.retention"), AppState.shared.settings.dictationRetentionDays))
                         .font(DSType.caption)
@@ -155,9 +148,8 @@ struct VoiceSpaceView: View {
             }
             Spacer(minLength: DSSpace.m)
             ZStack(alignment: .topTrailing) {
-                Text(copied ? L10n.t("dictation.copied")
-                            : item.createdAt.formatted(date: .omitted, time: .shortened))
-                    .font(DSType.meta)
+                Text(copied ? L10n.t("dictation.copied") : Self.stamp(item.createdAt))
+                    .font(DSType.stamp)
                     .monospacedDigit()
                     .foregroundStyle(copied ? palette.textSecondary : palette.textTertiary)
                     .padding(.top, DSSpace.xxs)
@@ -192,13 +184,20 @@ struct VoiceSpaceView: View {
 
     // MARK: Pieces
 
-    /// "Today", "Yesterday", or "16 Nov" — short enough for the time column.
-    private static func shortDay(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
-        if calendar.isDateInYesterday(date) { return L10n.t("voice.yesterday") }
-        return date.formatted(.dateTime.day().month(.abbreviated))
+    /// The time within the last 24 hours, otherwise the day: "23:08",
+    /// "24 Nov".
+    static func stamp(_ date: Date) -> String {
+        if Date().timeIntervalSince(date) < 24 * 60 * 60 {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        return dayFormatter.string(from: date)
     }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM"
+        return formatter
+    }()
 
     private func empty(_ text: String) -> some View {
         Text(text)

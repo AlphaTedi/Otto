@@ -5,7 +5,8 @@ import SwiftUI
 // The Voice page's "Meetings | Dictations". A capsule track with the
 // current segment lifted on a sliding capsule — the same sliding highlight
 // the dock gives the active space (`matchedGeometryEffect`, `Motion.swap`).
-// Height `controlSM` (28), labels `label`, 12 inside each segment.
+// A 32-pt thumb in a 40-pt track (proportioned like iOS's, 2026-11-21),
+// labels `label`, 16 inside each segment.
 // Keys belong to the host: ← → or ⌘1/⌘2 (VoiceSpace).
 
 struct DSSegmented: View {
@@ -26,8 +27,8 @@ struct DSSegmented: View {
                     Text(options[index])
                         .font(DSType.label)
                         .foregroundStyle(on ? palette.textPrimary : palette.textSecondary)
-                        .padding(.horizontal, DSSpace.xl)
-                        .frame(height: DSSize.controlSM - DSSpace.xs)
+                        .padding(.horizontal, DSSpace.xxl)
+                        .frame(height: DSSize.controlMD)
                         .background {
                             if on {
                                 thumb.matchedGeometryEffect(id: "segment", in: slide)
@@ -40,7 +41,7 @@ struct DSSegmented: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(DSSpace.xxs)
+        .padding(DSSpace.xs)
         // The track is the notch's Liquid Glass, like the dock's bar.
         .background(Color.clear.notchGlass(in: Capsule()))
         .animation(Motion.snap, value: selection)
@@ -52,7 +53,7 @@ struct DSSegmented: View {
                 withAnimation(Motion.snap) { stretched = false }
             }
         }
-        .dsInspect("Segmented", "\(options.count) · height \(Int(DSSize.controlSM))")
+        .dsInspect("Segmented", "\(options.count) · height \(Int(DSSize.controlMD + DSSpace.xs * 2))")
     }
 
     /// A lighter pane on the glass, with the top edge catching the light.

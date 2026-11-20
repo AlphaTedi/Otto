@@ -477,6 +477,10 @@ enum DSType {
     static let tooltip: Font = .system(size: 11, weight: .medium)
     static let keycap: Font = .system(size: 10, weight: .medium)
 
+    /// A date or time at a row's right edge — notes, meetings, dictations:
+    /// one size everywhere (Marcello, 2026-11-21).
+    static let stamp: Font = .system(size: 12)
+
     // Small print
     static let caption: Font = .system(size: 11)
     static let micro: Font = .system(size: 10)
