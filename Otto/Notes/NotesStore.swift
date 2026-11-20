@@ -763,6 +763,14 @@ final class NotesStore: ObservableObject {
 
     // MARK: - Persistence (debounced)
 
+    /// The notetaker's call app, for the meeting's icon on the Voice page.
+    func setCallApp(_ id: UUID, bundleID: String) {
+        guard let index = notes.firstIndex(where: { $0.id == id }),
+              notes[index].meetingContext != nil else { return }
+        notes[index].meetingContext?.callAppBundleID = bundleID
+        scheduleSave()
+    }
+
     private func scheduleSave() {
         // Notes ride along in the Markdown storage folder too (Notes.md).
         // ONE writer: nothing in this surface writes a second copy anywhere.

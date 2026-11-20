@@ -59,6 +59,7 @@ final class MeetingRecorder: ObservableObject {
         withAnimation(Motion.contentHug) { offer = nil }
         AppState.shared.objectWillChange.send()
         recordCall(app: call.appName)
+        if let note = lastNoteID { NotesStore.shared.setCallApp(note, bundleID: call.bundleID) }
     }
 
     /// Records the call happening now into a meeting note, with or without

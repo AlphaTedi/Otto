@@ -32,15 +32,15 @@ import AppKit
 /// through SwiftUI at all. Same route here.
 ///
 /// It also carries hover, so the row can light up under the pointer.
-private struct RowClickCatcher: NSViewRepresentable {
+struct RowClickCatcher: NSViewRepresentable {
     let onClick: () -> Void
     let onHover: (Bool) -> Void
     /// Screen-space pointer Y and the vertical distance dragged so far.
-    let onDrag: (CGFloat, CGFloat) -> Void
-    let onDragEnd: () -> Void
+    var onDrag: (CGFloat, CGFloat) -> Void = { _, _ in }
+    var onDragEnd: () -> Void = {}
     /// This row's rect in SCREEN coordinates, so the drag can work out which
     /// gap the pointer is over.
-    let onFrame: (CGRect) -> Void
+    var onFrame: (CGRect) -> Void = { _ in }
     /// The B3 dock: a right-click opens the note menu…
     var onRightClick: (() -> Void)? = nil
     /// …and a two-finger sideways swipe slides the row (finger travel, + is

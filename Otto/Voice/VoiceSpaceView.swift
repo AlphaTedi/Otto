@@ -10,15 +10,17 @@ struct VoiceSpaceView: View {
     @ObservedObject private var space = VoiceSpace.shared
     @ObservedObject private var transcripts = TranscriptStore.shared
     @ObservedObject private var notes = NotesStore.shared
+    @ObservedObject private var dock = DockState.shared
     @Environment(\.dsPalette) private var palette
     @State private var hovered: UUID?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpace.l) {
+        VStack(alignment: .leading, spacing: DSSpace.xl) {
             DSSegmented(options: [L10n.t("voice.meetings"), L10n.t("voice.dictations")],
                         selection: space.tab.rawValue) { space.select(tab: VoiceSpace.Tab(rawValue: $0) ?? .dictations) }
                 .padding(.horizontal, NotchContainerMetrics.highlightInFrame)
-                .padding(.top, DSSpace.xl)
+                // On the line where the other spaces have their first row.
+                .frame(height: NotchContainerMetrics.rowMinHeight)
             ZStack(alignment: .top) {
                 switch space.tab {
                 case .meetings: meetings.transition(.sectionSwap)
@@ -58,8 +60,8 @@ struct VoiceSpaceView: View {
         // Same shape as a dictation row: glyph, title and summary, the
         // date on the right.
         return HStack(alignment: .top, spacing: NotchContainerMetrics.rowGap) {
-            DockIcon(.note, size: NotchContainerMetrics.box)
-                .foregroundStyle(palette.textTertiary)
+            MeetingSourceIcon(context: note.meetingContext)
+                .frame(width: NotchContainerMetrics.box, height: NotchContainerMetrics.box)
                 .padding(.top, DSSpace.xxs)
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 Text(note.title.isEmpty ? L10n.t("meeting.notes") : note.title)
@@ -123,16 +125,17 @@ struct VoiceSpaceView: View {
         }
     }
 
-    /// The text on the row's left edge; on the right the time, which
-    /// gives way to Copy and Delete on hover or focus (Marcello, 2026-11-20).
+    /// Glyph, text and app; on the right the time, which gives way to Copy
+    /// on hover or focus. A click anywhere copies, and Copy turns into a
+    /// green ✓ (DSCopyGlyph). Delete is a swipe left, as on notes, or ⌫
+    /// (Marcello, 2026-11-21).
     private func dictationRow(_ item: Transcript, index: Int) -> some View {
         let focused = space.selection == index
         let hover = hovered == item.id
         let copied = space.copiedID == item.id
-        let showsActions = (hover || focused) && !copied
-        // The notes stream's row: the glyph in the checkbox column, the text,
-        // the time on the right (Marcello, 2026-11-20).
-        return HStack(alignment: .top, spacing: NotchContainerMetrics.rowGap) {
+        let showsCopy = hover || focused || copied
+        let swipe = dock.swipedNoteID == item.id ? dock.swipeOffset : 0
+        let content = HStack(alignment: .top, spacing: NotchContainerMetrics.rowGap) {
             DockIcon(.voice, size: NotchContainerMetrics.box)
                 .foregroundStyle(palette.textTertiary)
                 .padding(.top, DSSpace.xxs)
@@ -148,34 +151,41 @@ struct VoiceSpaceView: View {
             }
             Spacer(minLength: DSSpace.m)
             ZStack(alignment: .topTrailing) {
-                Text(copied ? L10n.t("dictation.copied") : Self.stamp(item.createdAt))
+                Text(Self.stamp(item.createdAt))
                     .font(DSType.stamp)
                     .monospacedDigit()
-                    .foregroundStyle(copied ? palette.textSecondary : palette.textTertiary)
+                    .foregroundStyle(palette.textTertiary)
                     .padding(.top, DSSpace.xxs)
-                    .opacity(showsActions ? 0 : 1)
-                HStack(spacing: DSSpace.xxs) {
-                    Button { space.copy(item) } label: { DockIcon(.duplicate, size: 15) }
-                        .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
-                        .ottoTooltip(L10n.t("dictation.copy"), shortcut: "\u{23CE}")
-                    Button { transcripts.delete(item.id) } label: { DockIcon(.delete, size: 15) }
-                        .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
-                        .ottoTooltip(L10n.t("voice.delete"), shortcut: "\u{232B}")
-                }
-                .padding(.top, -DSSpace.xs)
-                .opacity(showsActions ? 1 : 0)
-                .allowsHitTesting(showsActions)
+                    .opacity(showsCopy ? 0 : 1)
+                DSCopyGlyph(copied: copied)
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(width: DSSize.controlSM, height: DSSize.controlSM)
+                    .padding(.top, -DSSpace.xs)
+                    .opacity(showsCopy ? 1 : 0)
             }
-            .frame(minWidth: DSSize.controlSM * 2 + DSSpace.xxs, alignment: .trailing)
+            .frame(minWidth: DSSize.controlSM, alignment: .trailing)
         }
         .padding(.horizontal, NotchContainerMetrics.rowPadding)
         .padding(.vertical, DSSpace.m)
         .dsRowBackground(hover: hover, focused: focused)
-        .contentShape(Rectangle())
-        .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
-        .onTapGesture { space.copy(item) }
-        .animation(Motion.hoverFade, value: showsActions)
-        .animation(Motion.appear, value: copied)
+        .animation(Motion.hoverFade, value: showsCopy)
+
+        return ZStack(alignment: .trailing) {
+            if swipe < 0 {
+                NoteSwipeDelete(offset: swipe) { dock.swipeDelete(item.id) }
+            }
+            content
+                .overlay(RowClickCatcher(
+                    onClick: {
+                        if dock.swipedNoteID != nil { dock.closeSwipe(); return }
+                        space.copy(item)
+                    },
+                    onHover: { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) },
+                    onSwipe: { delta, ended in dock.swipeNote(item.id, by: delta, ended: ended) }
+                ))
+                .offset(x: swipe)
+        }
+        .ottoTooltip(L10n.t("dictation.copy"), shortcut: "\u{23CE}")
         .contextMenu {
             Button(L10n.t("dictation.copy")) { space.copy(item) }
             Button(L10n.t("voice.delete")) { transcripts.delete(item.id) }
@@ -227,5 +237,52 @@ struct VoiceSpaceView: View {
             .padding(.bottom, NotchContainerMetrics.footZone - DSSpace.xl)
             .transition(DSTransition.rise())
         }
+    }
+}
+
+/// Where a meeting happened (Marcello, 2026-11-21): the brand mark for
+/// Meet / Zoom / Teams, the calling app's own icon for a call the notetaker
+/// heard (Arc, WhatsApp, FaceTime…), the note glyph when nothing is known.
+struct MeetingSourceIcon: View {
+    let context: MeetingNoteContext?
+    @Environment(\.dsPalette) private var palette
+
+    private static let brands = ["meet", "zoom", "teams"]
+
+    var body: some View {
+        if let platform = context?.platform,
+           Self.brands.contains(where: { platform.lowercased().contains($0) }) {
+            MeetingPlatformIcon(platform: platform)
+        } else if let icon = Self.appIcon(context) {
+            Image(nsImage: icon).resizable().interpolation(.high)
+        } else {
+            DockIcon(.note, size: NotchContainerMetrics.box)
+                .foregroundStyle(palette.textTertiary)
+        }
+    }
+
+    private static var cache: [String: NSImage?] = [:]
+
+    /// By bundle id; failing that by the app's name — a call note made
+    /// before the id was stored keeps the app's name as its label.
+    static func appIcon(_ context: MeetingNoteContext?) -> NSImage? {
+        guard let context else { return nil }
+        let key = context.callAppBundleID ?? context.platform ?? context.calendarLabel
+        guard !key.isEmpty else { return nil }
+        if let hit = cache[key] { return hit }
+        var url: URL?
+        if let id = context.callAppBundleID {
+            url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        }
+        if url == nil {
+            let name = context.platform ?? context.calendarLabel
+            url = ["/Applications", "/System/Applications", "/Applications/Utilities",
+                   NSHomeDirectory() + "/Applications"]
+                .map { URL(fileURLWithPath: $0).appendingPathComponent(name + ".app") }
+                .first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        let icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        cache[key] = icon
+        return icon
     }
 }

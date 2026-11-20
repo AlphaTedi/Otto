@@ -113,6 +113,13 @@ private struct DSGallerySurface: View {
                 .frame(width: 520)
             }
 
+            group("Copy") {
+                HStack(spacing: DSSpace.m) {
+                    DSCopyButton(copied: false) {}
+                    DSCopyButton(copied: true) {}
+                }
+            }
+
             group("Progress") {
                 VStack(spacing: DSSpace.m) {
                     DSProgressBar(value: 0.6)

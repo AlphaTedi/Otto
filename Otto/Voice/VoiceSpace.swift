@@ -50,7 +50,7 @@ final class VoiceSpace: ObservableObject {
         TranscriptStore.shared.copy(item)
         withAnimation(Motion.appear) { copiedID = item.id }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
             if copiedID == item.id { withAnimation(Motion.appear) { copiedID = nil } }
         }
     }
@@ -71,6 +71,11 @@ final class VoiceSpace: ObservableObject {
     }
 
     func handleKey(keyCode: UInt16, cmd: Bool) -> Bool {
+        // Esc closes a row swiped open before it leaves the page.
+        if keyCode == 53, DockState.shared.swipedNoteID != nil {
+            DockState.shared.closeSwipe()
+            return true
+        }
         switch keyCode {
         case 18 where cmd: select(tab: .meetings)                  // ⌘1
         case 19 where cmd: select(tab: .dictations)                // ⌘2

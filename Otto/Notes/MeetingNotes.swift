@@ -34,6 +34,12 @@ struct MeetingNoteContext: Codable, Equatable {
     var calendarLabel: String
     var lastObservedAt: Date
     var manuallyLinked: Bool = false
+    /// Where it happened: "Google Meet", "Zoom", "Teams", or the calling
+    /// app's name for a call with no event ("Arc", "WhatsApp"). Optional, so
+    /// older notes decode without it.
+    var platform: String? = nil
+    /// The app the notetaker heard the call in, for its icon.
+    var callAppBundleID: String? = nil
 
     init(meeting: DetectedMeeting, conversationID: UUID = UUID()) {
         self.conversationID = conversationID
@@ -42,6 +48,7 @@ struct MeetingNoteContext: Codable, Equatable {
         timeZoneID = meeting.timeZoneID
         calendarLabel = meeting.calendarLabel
         lastObservedAt = Date()
+        platform = meeting.platform
     }
     var dateLabel: String {
         let f = DateFormatter()

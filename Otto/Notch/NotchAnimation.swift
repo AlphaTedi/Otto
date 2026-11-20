@@ -156,6 +156,9 @@ enum Motion {
     /// small overshoot iOS gives it.
     static var snap: Animation       { isReduced ? fade : .spring(duration: 0.42, bounce: 0.32) }
 
+    /// An icon swapping for another with a little pop: Copy → ✓.
+    static var pop: Animation        { isReduced ? fade : .spring(duration: 0.32, bounce: 0.4) }
+
     /// A menu or popover opening/closing in place.
     static var menu: Animation       { isReduced ? fade : .spring(response: 0.34, dampingFraction: 0.86) }
 }
