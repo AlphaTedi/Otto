@@ -37,10 +37,8 @@ private struct PanelTooltip: ViewModifier {
             .onHover { hovering in
                 pending?.cancel()
                 if hovering {
-                    // Long enough that passing over a control shows nothing;
-                    // 0.7 s popped up on every hover (Marcello, 2026-11-21).
                     pending = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 1_200_000_000)
+                        try? await Task.sleep(nanoseconds: UInt64(DSTooltipTiming.delay * 1_000_000_000))
                         guard !Task.isCancelled else { return }
                         withAnimation(Motion.hintFade) { shown = true }
                     }
@@ -58,8 +56,6 @@ private struct PanelTooltip: ViewModifier {
                         .padding(.vertical, DSSpace.xs)
                         .background(DSShape.squircle(DSRadius.keycap)
                             .fill(Color(white: 0.16)))
-                        .overlay(DSShape.squircle(DSRadius.keycap)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                         .offset(y: -30)
                         .allowsHitTesting(false)
@@ -69,4 +65,13 @@ private struct PanelTooltip: ViewModifier {
             }
             .accessibilityHint(text)
     }
+}
+
+/// How long the pointer rests on something before its tooltip shows — every
+/// tooltip, the dock's included. A tooltip is for someone who stopped to
+/// wonder, not for every pass of the pointer: 0.7 s and then 1.2 s still
+/// popped up all the time (Marcello, 2026-11-21: "at least two, even three
+/// seconds").
+enum DSTooltipTiming {
+    static let delay: TimeInterval = 2.5
 }
