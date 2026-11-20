@@ -152,6 +152,10 @@ enum Motion {
         isReduced ? nil : .easeInOut(duration: 1.2).repeatForever(autoreverses: false)
     }
 
+    /// A thumb landing on a new choice — the segmented control — with the
+    /// small overshoot iOS gives it.
+    static var snap: Animation       { isReduced ? fade : .spring(duration: 0.42, bounce: 0.32) }
+
     /// A menu or popover opening/closing in place.
     static var menu: Animation       { isReduced ? fade : .spring(response: 0.34, dampingFraction: 0.86) }
 }

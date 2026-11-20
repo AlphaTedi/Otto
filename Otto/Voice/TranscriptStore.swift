@@ -183,8 +183,16 @@ final class TranscriptStore: ObservableObject {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return L10n.t("voice.today") }
         if calendar.isDateInYesterday(day) { return L10n.t("voice.yesterday") }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return dayFormatter.string(from: day)
     }
+
+    /// "Wed 18 Nov" / "mer 18 nov": short, in sentence case (Marcello,
+    /// 2026-11-20 — "WEDNESDAY, NOVEMBER 18" shouted).
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE d MMM"
+        return formatter
+    }()
 
     // MARK: Markdown mirror
 

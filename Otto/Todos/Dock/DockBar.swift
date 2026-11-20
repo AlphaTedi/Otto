@@ -62,7 +62,7 @@ struct DockBottomBar: View {
                 },
                 right: .init(label: L10n.t("voice.page"), shortcut: "\u{2303}\u{21E7}D", isOn: inVoice,
                              onTint: DSDock.voice, onIcon: DSDock.voiceLight, iconColor: DSDock.settingsIcon,
-                             glyph: .mic) {
+                             glyph: .voice) {
                     if inVoice { VoiceSpace.shared.leave() } else { VoiceSpace.shared.open() }
                 })
             .modifier(SideSlide(away: creating, edge: -1))

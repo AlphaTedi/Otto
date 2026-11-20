@@ -13,9 +13,6 @@ struct VoiceSpaceView: View {
     @Environment(\.dsPalette) private var palette
     @State private var hovered: UUID?
 
-    /// The time column, so every text starts on one line.
-    private static let timeColumn: CGFloat = DSSize.controlXL + DSSpace.xxl
-
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpace.l) {
             DSSegmented(options: [L10n.t("voice.meetings"), L10n.t("voice.dictations")],
@@ -58,12 +55,12 @@ struct VoiceSpaceView: View {
         let start = note.meetingContext?.start ?? note.createdAt
         let focused = space.selection == index
         let summary = (note.digest ?? "").split(separator: "\n").first { !$0.hasPrefix("#") && !$0.isEmpty }
-        return HStack(alignment: .firstTextBaseline, spacing: DSSpace.m) {
-            Text(Self.shortDay(start))
-                .font(DSType.meta)
+        // Same shape as a dictation row: glyph, title and summary, the
+        // date on the right.
+        return HStack(alignment: .top, spacing: NotchContainerMetrics.rowGap) {
+            DockIcon(.note, size: NotchContainerMetrics.box)
                 .foregroundStyle(palette.textTertiary)
-                .frame(width: Self.timeColumn, alignment: .leading)
-                .lineLimit(1)
+                .padding(.top, DSSpace.xxs)
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 Text(note.title.isEmpty ? L10n.t("meeting.notes") : note.title)
                     .font(DSType.rowTitle(.container))
@@ -76,12 +73,20 @@ struct VoiceSpaceView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: DSSpace.m)
-            if note.digest != nil {
-                OttoIcon("sparkles", pointSize: 12).foregroundStyle(palette.textTertiary)
+            HStack(spacing: DSSpace.s) {
+                if note.digest != nil {
+                    OttoIcon("sparkles", pointSize: 12).foregroundStyle(palette.textTertiary)
+                }
+                Text(Self.shortDay(start))
+                    .font(DSType.meta)
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
+            .padding(.top, DSSpace.xxs)
         }
         .padding(.horizontal, NotchContainerMetrics.rowPadding)
-        .padding(.vertical, DSSpace.l)
+        .padding(.vertical, DSSpace.m)
         .dsRowBackground(hover: hovered == note.id, focused: focused)
         .contentShape(Rectangle())
         .onHover { hovered = $0 ? note.id : (hovered == note.id ? nil : hovered) }
@@ -102,7 +107,10 @@ struct VoiceSpaceView: View {
                 VStack(alignment: .leading, spacing: DSSpace.xs) {
                     let flat = transcripts.items
                     ForEach(transcripts.byDay, id: \.label) { group in
-                        DSSectionLabel(text: group.label)
+                        // Sentence case, not the caps of DSSectionLabel.
+                        Text(group.label)
+                            .font(DSType.meta)
+                            .foregroundStyle(palette.textTertiary)
                             .padding(.horizontal, NotchContainerMetrics.rowPadding)
                             .padding(.top, DSSpace.m)
                         ForEach(group.items) { item in
@@ -122,16 +130,18 @@ struct VoiceSpaceView: View {
         }
     }
 
+    /// The text on the row's left edge; on the right the time, which
+    /// gives way to Copy and Delete on hover or focus (Marcello, 2026-11-20).
     private func dictationRow(_ item: Transcript, index: Int) -> some View {
         let focused = space.selection == index
         let hover = hovered == item.id
         let copied = space.copiedID == item.id
-        return HStack(alignment: .top, spacing: DSSpace.m) {
-            Text(item.createdAt.formatted(date: .omitted, time: .shortened))
-                .font(DSType.meta)
-                .monospacedDigit()
+        let showsActions = (hover || focused) && !copied
+        // The notes stream's row: the glyph in the checkbox column, the text,
+        // the time on the right (Marcello, 2026-11-20).
+        return HStack(alignment: .top, spacing: NotchContainerMetrics.rowGap) {
+            DockIcon(.voice, size: NotchContainerMetrics.box)
                 .foregroundStyle(palette.textTertiary)
-                .frame(width: Self.timeColumn, alignment: .leading)
                 .padding(.top, DSSpace.xxs)
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
                 Text(item.text)
@@ -144,23 +154,25 @@ struct VoiceSpaceView: View {
                 }
             }
             Spacer(minLength: DSSpace.m)
-            ZStack(alignment: .trailing) {
-                if copied {
-                    Text(L10n.t("dictation.copied"))
-                        .font(DSType.meta)
-                        .foregroundStyle(palette.textSecondary)
-                        .transition(.opacity)
-                } else {
-                    HStack(spacing: DSSpace.xxs) {
-                        Button { space.copy(item) } label: { DockIcon(.duplicate, size: 15) }
-                            .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
-                            .ottoTooltip(L10n.t("dictation.copy"), shortcut: "\u{23CE}")
-                        Button { transcripts.delete(item.id) } label: { DockIcon(.delete, size: 15) }
-                            .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
-                            .ottoTooltip(L10n.t("voice.delete"), shortcut: "\u{232B}")
-                    }
-                    .opacity(hover || focused ? 1 : 0)
+            ZStack(alignment: .topTrailing) {
+                Text(copied ? L10n.t("dictation.copied")
+                            : item.createdAt.formatted(date: .omitted, time: .shortened))
+                    .font(DSType.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(copied ? palette.textSecondary : palette.textTertiary)
+                    .padding(.top, DSSpace.xxs)
+                    .opacity(showsActions ? 0 : 1)
+                HStack(spacing: DSSpace.xxs) {
+                    Button { space.copy(item) } label: { DockIcon(.duplicate, size: 15) }
+                        .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
+                        .ottoTooltip(L10n.t("dictation.copy"), shortcut: "\u{23CE}")
+                    Button { transcripts.delete(item.id) } label: { DockIcon(.delete, size: 15) }
+                        .buttonStyle(DSButtonStyle(variant: .ghost, size: .sm, square: true))
+                        .ottoTooltip(L10n.t("voice.delete"), shortcut: "\u{232B}")
                 }
+                .padding(.top, -DSSpace.xs)
+                .opacity(showsActions ? 1 : 0)
+                .allowsHitTesting(showsActions)
             }
             .frame(minWidth: DSSize.controlSM * 2 + DSSpace.xxs, alignment: .trailing)
         }
@@ -170,7 +182,8 @@ struct VoiceSpaceView: View {
         .contentShape(Rectangle())
         .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
         .onTapGesture { space.copy(item) }
-        .animation(Motion.hoverFade, value: hover)
+        .animation(Motion.hoverFade, value: showsActions)
+        .animation(Motion.appear, value: copied)
         .contextMenu {
             Button(L10n.t("dictation.copy")) { space.copy(item) }
             Button(L10n.t("voice.delete")) { transcripts.delete(item.id) }

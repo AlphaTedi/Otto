@@ -14,6 +14,9 @@ struct DSSegmented: View {
     let onSelect: (Int) -> Void
     @Environment(\.dsPalette) private var palette
     @Namespace private var slide
+    /// The thumb stretches while it travels and settles back on `Motion.snap`,
+    /// like iOS 26's segmented control (Marcello, 2026-11-20).
+    @State private var stretched = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -27,8 +30,7 @@ struct DSSegmented: View {
                         .frame(height: DSSize.controlSM - DSSpace.xs)
                         .background {
                             if on {
-                                Capsule().fill(palette.rowFocus)
-                                    .matchedGeometryEffect(id: "segment", in: slide)
+                                thumb.matchedGeometryEffect(id: "segment", in: slide)
                             }
                         }
                         .contentShape(Capsule())
@@ -39,8 +41,28 @@ struct DSSegmented: View {
             }
         }
         .padding(DSSpace.xxs)
-        .background(Capsule().fill(palette.card))
-        .animation(Motion.swap, value: selection)
+        // The track is the notch's Liquid Glass, like the dock's bar.
+        .background(Color.clear.notchGlass(in: Capsule()))
+        .animation(Motion.snap, value: selection)
+        .onChange(of: selection) { _ in
+            guard !Motion.isReduced else { return }
+            withAnimation(Motion.press) { stretched = true }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 140_000_000)
+                withAnimation(Motion.snap) { stretched = false }
+            }
+        }
         .dsInspect("Segmented", "\(options.count) · height \(Int(DSSize.controlSM))")
+    }
+
+    /// A lighter pane on the glass, with the top edge catching the light.
+    private var thumb: some View {
+        Capsule()
+            .fill(palette.rowFocus)
+            .overlay(Capsule().strokeBorder(
+                LinearGradient(colors: [DSColor.onNotchSurface.opacity(0.22), .clear],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 1))
+            .scaleEffect(x: stretched ? 1.12 : 1, y: stretched ? 0.9 : 1)
     }
 }
