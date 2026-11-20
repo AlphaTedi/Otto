@@ -17,6 +17,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.title")
         case .shortcut: return L10n.t("ob.shortcut.title")
         case .permissions: return L10n.t("ob.perm.title")
+        case .ai: return L10n.t("ai.connect.title")
         case .done: return L10n.t("ob.done.title")
         }
     }
@@ -28,6 +29,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.body")
         case .shortcut: return L10n.t("ob.shortcut.body")
         case .permissions: return L10n.t("ob.perm.body")
+        case .ai: return L10n.t("ai.connect.body")
         case .done: return L10n.t("ob.done.body")
         }
     }
@@ -68,6 +70,9 @@ func onboardingGlows(_ model: OnboardingModel) -> [OBGlow] {
     case .permissions:
         return [OBGlow(hue: .violet, x: 0.50, y: 0.50, rx: 380, ry: 300, alpha: 0.45),
                 OBGlow(hue: .amber, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.20)]
+    case .ai:
+        return [OBGlow(hue: .pink, x: 0.50, y: 0.30, rx: 440, ry: 320, alpha: 0.45),
+                OBGlow(hue: .violet, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.25)]
     case .done:
         return [OBGlow(hue: .violet, x: 0.50, y: 0.60, rx: 420, ry: 340, alpha: 0.60),
                 OBGlow(hue: .pink, x: 0.35, y: 1.10, rx: 300, ry: 220, alpha: 0.30),
@@ -459,5 +464,55 @@ private struct DictationPermissionRow: View {
             granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
             PushToTalkDictation.shared.configure()
         }
+    }
+}
+
+// MARK: 6 · Connect your AI (2026-11-21)
+
+/// Claude or ChatGPT, through the person's own plan: one row each, with
+/// what this Mac has (AIConnection.step). Continue is always there — the
+/// local features need none of it. 1 and 2 act on the rows.
+struct AIStepContent: View {
+    @ObservedObject private var connection = AIConnection.shared
+
+    var body: some View {
+        withPalette { p in
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 0) {
+                    ForEach(Array(AIEngine.allCases.enumerated()), id: \.element) { index, engine in
+                        OBPermissionRow(icon: .bolt, tint: index == 0 ? p.amber : p.success,
+                                        title: engine.displayName,
+                                        caption: connection.caption(for: engine)) {
+                            let step = connection.step(for: engine)
+                            if step == .connected {
+                                OBGrantedPill().transition(.opacity)
+                            } else {
+                                OttoButton(title: AIConnection.title(of: step), key: .text("\(index + 1)"),
+                                           size: .small, shortcutDescription: "\(index + 1)") {
+                                    connection.act(on: engine)
+                                }
+                                .transition(.opacity)
+                            }
+                        }
+                    }
+                }
+                Text(L10n.t("ai.connect.later"))
+                    .obFont(10.5)
+                    .foregroundStyle(p.textTertiary)
+                    .padding(.top, 6)
+            }
+            .animation(.easeInOut(duration: 0.3), value: connection.engines)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            connection.refresh()
+        }
+    }
+}
+
+/// The step's picture: what AI adds — a spoken line sorted into sections.
+struct AIPanel: View {
+    var body: some View {
+        AIFeatureMedia(bleeds: false)
+            .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
     }
 }

@@ -10,7 +10,10 @@ import SwiftUI
 /// the Direction B ones did, so an interrupted B flow resumes sensibly with
 /// no migration: focus (1) comes back as discover, notch (2) as style.
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, discover, style, shortcut, permissions, done
+    case welcome, discover, style, shortcut, permissions, ai, done
+
+    /// Connect your AI: only where AI powers exist (AIExperiment).
+    var isShown: Bool { self != .ai || AIExperiment.isAvailable }
 }
 
 /// The Discover tour's three stops. A tour, not a choice: nothing is saved.
@@ -97,7 +100,8 @@ final class OnboardingModel: ObservableObject {
         case .discover: return 0.33
         case .style: return 0.5
         case .shortcut: return 0.66
-        case .permissions: return 0.83
+        case .permissions: return 0.8
+        case .ai: return 0.9
         case .done: return 1
         }
     }
@@ -110,7 +114,8 @@ final class OnboardingModel: ObservableObject {
         if step == .discover, let next = DiscoverItem(rawValue: discoverItem.rawValue + 1) {
             show(next); return
         }
-        guard let next = OnboardingStep(rawValue: step.rawValue + 1) else { return }
+        guard var next = OnboardingStep(rawValue: step.rawValue + 1) else { return }
+        if !next.isShown, let after = OnboardingStep(rawValue: next.rawValue + 1) { next = after }
         go(to: next, direction: 1)
     }
 
@@ -126,7 +131,8 @@ final class OnboardingModel: ObservableObject {
         if step == .discover, let previous = DiscoverItem(rawValue: discoverItem.rawValue - 1) {
             show(previous); return
         }
-        guard let previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
+        guard var previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
+        if !previous.isShown, let before = OnboardingStep(rawValue: previous.rawValue - 1) { previous = before }
         if previous == .discover { discoverItem = .meetings }
         go(to: previous, direction: -1)
     }
@@ -142,6 +148,7 @@ final class OnboardingModel: ObservableObject {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { step = next }
         UserDefaults.standard.set(next.rawValue, forKey: Keys.lastStep)
         if next == .permissions { permissions.startWatching() } else { permissions.stopWatching() }
+        if next == .ai { AIConnection.shared.refresh() }
         if next != .shortcut { controlHeld = false; shiftHeld = false }
     }
 

@@ -13,6 +13,14 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What people call it: the product their plan is for.
+    var displayName: String {
+        switch self {
+        case .claude: return "Claude"
+        case .codex:  return "ChatGPT"
+        }
+    }
+
     /// Whose plan pays: what the user recognises.
     var plan: String {
         switch self {

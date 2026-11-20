@@ -1,0 +1,159 @@
+import SwiftUI
+
+// MARK: - "Connect your AI", in every place it is offered
+//
+// Marcello, 2026-11-21: the local features (dictation anywhere, meeting
+// recording and transcripts) work for everyone; Claude or ChatGPT, on the
+// plan the person already pays for, adds the intelligence — sorting into
+// sections and dates, meeting summaries and their to-dos, Ask. The same
+// rows are offered three times:
+//
+//   • onboarding, its own step after the permissions (AIStepContent);
+//   • the last step of the "what's new" carousel, for people who update
+//     (AIConnectRows in DSFeatureCarousel);
+//   • where a feature would have used it, a quiet invite that can be
+//     closed (AIInvite) — never a lock.
+//
+// One state machine per engine: not on this Mac → Install; installed and
+// signed out → Connect (its own login, in Terminal); signed in → Use, or
+// Connected when it is the one in use.
+
+extension AIConnection {
+    enum Step: Equatable { case install, connect, use, connected }
+
+    func step(for engine: AIEngine) -> Step {
+        let status = status(of: engine)
+        if !status.isInstalled { return .install }
+        if !status.signedIn { return .connect }
+        return chosen == engine ? .connected : .use
+    }
+
+    /// The row's button. Using an engine also turns AI powers on: choosing
+    /// one is the yes.
+    func act(on engine: AIEngine) {
+        switch step(for: engine) {
+        case .install: NSWorkspace.shared.open(engine.installURL)
+        case .connect:
+            UserDefaults.standard.set(true, forKey: AIExperiment.key)
+            signIn(engine)
+        case .use:
+            UserDefaults.standard.set(true, forKey: AIExperiment.key)
+            choose(engine)
+        case .connected: break
+        }
+    }
+
+    static func title(of step: Step) -> String {
+        switch step {
+        case .install: return L10n.t("ai.action.install")
+        case .connect: return L10n.t("ai.action.connect")
+        case .use: return L10n.t("ai.action.use")
+        case .connected: return L10n.t("ai.action.connected")
+        }
+    }
+
+    func caption(for engine: AIEngine) -> String {
+        switch step(for: engine) {
+        case .install: return String(format: L10n.t("ai.status.notInstalled"), engine.name)
+        case .connect: return String(format: L10n.t("ai.status.signedOut"), engine.plan)
+        case .use, .connected: return String(format: L10n.t("ai.status.ready"), engine.plan)
+        }
+    }
+
+    /// Settings › AI, from an invite.
+    static func openSettings() {
+        AppState.shared.pendingSettingsSection = .ai
+        SettingsWindowController.show()
+    }
+}
+
+/// The two engines as design-system rows: the carousel's last step and the
+/// invites. 1 / 2 are the host's (FeatureTour).
+struct AIConnectRows: View {
+    @ObservedObject private var connection = AIConnection.shared
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        VStack(spacing: DSSpace.xs) {
+            ForEach(Array(AIEngine.allCases.enumerated()), id: \.element) { index, engine in
+                row(engine, index: index)
+            }
+        }
+        .frame(maxWidth: DSSize.controlXL * 9)
+        .padding(DSSpace.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { connection.refreshIfStale() }
+    }
+
+    private func row(_ engine: AIEngine, index: Int) -> some View {
+        let step = connection.step(for: engine)
+        return HStack(spacing: DSSpace.l) {
+            VStack(alignment: .leading, spacing: DSSpace.xxs) {
+                Text(engine.displayName)
+                    .font(DSType.label)
+                    .foregroundStyle(palette.textPrimary)
+                Text(connection.caption(for: engine))
+                    .font(DSType.caption)
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: DSSpace.m)
+            if step == .connected {
+                HStack(spacing: DSSpace.xs) {
+                    DockIcon(.check, size: 13).foregroundStyle(DSColor.live)
+                    Text(AIConnection.title(of: step)).font(DSType.meta).foregroundStyle(palette.textSecondary)
+                }
+            } else {
+                PrimaryActionButton(title: AIConnection.title(of: step),
+                                    variant: step == .install ? .ghost : .primary, size: .xs) {
+                    connection.act(on: engine)
+                }
+                .ottoTooltip(AIConnection.title(of: step), shortcut: "\(index + 1)")
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, DSSpace.l)
+        .frame(height: DSSize.controlXL + DSSpace.m)
+        // A lighter slab than the card it sits on (the carousel's media).
+        .background(DSShape.squircle(DSRadius.row).fill(palette.rowFocus))
+        .animation(Motion.appear, value: step)
+    }
+}
+
+/// Where a feature would have used AI and none is connected: one line, a
+/// Connect that opens Settings › AI, and ✕ to never see this one again.
+struct AIInvite: View {
+    /// Which invite, so closing one does not close the others.
+    let id: String
+    let text: String
+    @ObservedObject private var connection = AIConnection.shared
+    @AppStorage("aiInvitesClosed") private var closed = ""
+    @Environment(\.dsPalette) private var palette
+
+    var body: some View {
+        if !connection.isPowered, !closed.split(separator: ",").contains(Substring(id)) {
+            HStack(spacing: DSSpace.m) {
+                OttoIcon("sparkles", pointSize: 12).foregroundStyle(palette.textTertiary)
+                Text(text)
+                    .font(DSType.meta)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: DSSpace.m)
+                PrimaryActionButton(title: L10n.t("ai.action.connect"), variant: .ghost, size: .xs) {
+                    AIConnection.openSettings()
+                }
+                .fixedSize()
+                Button { closed = closed.isEmpty ? id : closed + "," + id } label: {
+                    OttoIcon("xmark", pointSize: 10)
+                }
+                .buttonStyle(DSButtonStyle(variant: .ghost, size: .xs, square: true))
+                .ottoTooltip(L10n.t("voice.close"))
+            }
+            .padding(.leading, DSSpace.l)
+            .padding(.trailing, DSSpace.xs)
+            .padding(.vertical, DSSpace.xs)
+            .background(DSShape.squircle(DSRadius.row).fill(palette.card))
+            .transition(.opacity)
+        }
+    }
+}

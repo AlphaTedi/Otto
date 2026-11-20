@@ -267,3 +267,13 @@ Piano completo: `~/.claude/plans/users-marcellozanetta-downloads-otto-b3-virtual
   - **Riunioni:** le note del notetaker, che prima non avevano accesso dal dock;
   - **Dettature:** lo storico.
 - **Dial kit:** gruppo "Dictation"; il comando `ptt-text <testo>` simula il rilascio con un testo dato.
+
+## Collegare Claude o ChatGPT (2026-11-21)
+
+- **Funzioni locali sempre attive:** dettatura ovunque, registrazione e trascrizione dei meeting girano sul Mac e non chiedono nessun piano.
+- **Il piano (Claude o ChatGPT, tramite la CLI dell'utente) aggiunge l'intelligenza:** smistamento in sezioni e date, riassunti e to-do dei meeting, Ask.
+- **Stesso componente, tre posti** (`Otto/AI/AIConnectViews.swift`, stato per motore `AIConnection.step`: Installa → Collega → Usa → Collegato):
+  1. **Onboarding:** step `.ai` dopo i permessi (`AIStepContent`, tasti 1/2). Appare solo dove esistono le AI powers; si può sempre proseguire.
+  2. **Carosello delle novità:** ultimo passo "Collega la tua AI" (`AIConnectRows`, tasti 1/2). L'id del tour è passato a `ai-powers-3`.
+  3. **Inviti nel punto d'uso:** `AIInvite`, chiudibile e ricordato per id. Il primo è sotto un meeting trascritto senza riassunto.
+- **Usare o collegare un motore accende le AI powers:** scegliere un motore vale come sì.

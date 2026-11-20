@@ -88,6 +88,7 @@ struct OnboardingFlowView: View {
         case .style: StyleStepContent(model: model)
         case .shortcut: ShortcutStepContent(model: model)
         case .permissions: PermissionsStepContent(model: model, permissions: model.permissions)
+        case .ai: AIStepContent()
         case .done: DoneStepContent()
         }
     }
@@ -157,6 +158,7 @@ struct OnboardingFlowView: View {
         case .style: StylePanel(model: model)
         case .shortcut: ShortcutPanel(model: model)
         case .permissions: PermissionsPanel(permissions: model.permissions, model: model)
+        case .ai: AIPanel()
         case .done: DonePanel()
         }
     }

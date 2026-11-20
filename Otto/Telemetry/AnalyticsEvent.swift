@@ -138,6 +138,7 @@ extension OnboardingStep {
         case .style: return "style"
         case .shortcut: return "shortcut"
         case .permissions: return "permissions"
+        case .ai: return "ai"
         case .done: return "done"
         }
     }

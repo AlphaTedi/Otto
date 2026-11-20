@@ -70,8 +70,13 @@ final class FeatureTour: ObservableObject {
         withAnimation(Motion.contentHug) { current = nil }
     }
 
+    /// The last step is "Connect your AI" in the tours that end with it.
+    private var onConnectStep: Bool { current?.id == Tour.aiPowers.id && index == steps.count - 1 }
+
     func handleKey(keyCode: UInt16) -> Bool {
         switch keyCode {
+        case 18 where onConnectStep: AIConnection.shared.act(on: .claude)   // 1
+        case 19 where onConnectStep: AIConnection.shared.act(on: .codex)    // 2
         case 123: back()                 // ←
         case 124, 36, 76: next()         // →, ⏎
         case 53: close()                 // Esc
@@ -85,7 +90,7 @@ final class FeatureTour: ObservableObject {
 extension FeatureTour.Tour {
     /// The AI powers release: talk, sort, meetings.
     static let aiPowers = FeatureTour.Tour(
-        id: "ai-powers-2",
+        id: "ai-powers-3",
         steps: {
             [
                 DSFeatureStep(title: L10n.t("tour.ai.talk.title"), body: L10n.t("tour.ai.talk.body")) {
@@ -99,6 +104,11 @@ extension FeatureTour.Tour {
                 },
                 DSFeatureStep(title: L10n.t("tour.ai.anywhere.title"), body: L10n.t("tour.ai.anywhere.body")) {
                     DictateAnywhereMedia()
+                },
+                // Last: the plan that powers the rest (Marcello, 2026-11-21).
+                // Skip or Get started both leave it for Settings › AI.
+                DSFeatureStep(title: L10n.t("ai.connect.title"), body: L10n.t("ai.connect.body")) {
+                    AIConnectRows()
                 },
             ]
         },

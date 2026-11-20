@@ -75,6 +75,10 @@ struct MeetingAIBlock: View {
                 }
                 if let digest = note.digest { digestView(digest) }
                 AIProposalsCard(meetingNote: note.id)
+                // Transcribed, but no AI to sum it up: say what it would add.
+                if note.transcript != nil, note.digest == nil, !recording {
+                    AIInvite(id: "meeting", text: L10n.t("ai.invite.meeting"))
+                }
                 if let transcript = note.transcript, !recording { transcriptView(transcript) }
             }
             // The meeting controls' own column, so the block lines up under them.

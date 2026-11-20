@@ -203,6 +203,7 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             ("04a-shortcut-waiting", .shortcut, .tasks, nil, false),
             ("04b-shortcut-success", .shortcut, .tasks, nil, true),
             ("05-permissions", .permissions, .tasks, nil, false),
+            ("05b-ai", .ai, .tasks, nil, false),
             ("06-done", .done, .tasks, nil, false),
         ].filter { steps.contains($0.1) }
         show()
@@ -342,6 +343,8 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         // G grants the first row still waiting for a grant (v3 §4.5).
         case (.permissions, "g"): model.permissions.grantCalendar(); return true
         case (.permissions, "l"): model.permissions.setLogin(!model.permissions.loginEnabled); return true
+        case (.ai, "1"): AIConnection.shared.act(on: .claude); return true
+        case (.ai, "2"): AIConnection.shared.act(on: .codex); return true
         case (.permissions, "d") where AIExperiment.isOn:
             if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
             if !TextTarget.hasPermission { TextTarget.requestPermission() }
