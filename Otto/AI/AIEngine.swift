@@ -2,12 +2,18 @@ import Foundation
 
 /// The AI tools Otto can borrow. Each is the vendor's own, unmodified CLI.
 enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// ChatGPT, signed in in the browser (ChatGPTAccount): no CLI, no app.
+    case chatgpt
     case claude, codex
 
     var id: String { rawValue }
 
+    /// An account Otto signs in to itself, not a tool on this Mac.
+    var isAccount: Bool { self == .chatgpt }
+
     var name: String {
         switch self {
+        case .chatgpt: return "ChatGPT"
         case .claude: return "Claude Code"
         case .codex:  return "Codex"
         }
@@ -16,8 +22,9 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     /// What people call it: the product their plan is for.
     var displayName: String {
         switch self {
+        case .chatgpt: return "ChatGPT"
         case .claude: return "Claude"
-        case .codex:  return "ChatGPT"
+        case .codex:  return "Codex"
         }
     }
 
@@ -25,12 +32,13 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     var plan: String {
         switch self {
         case .claude: return "Claude subscription"
-        case .codex:  return "ChatGPT plan"
+        case .chatgpt, .codex: return "ChatGPT plan"
         }
     }
 
     var installURL: URL {
         switch self {
+        case .chatgpt: return URL(string: "https://chatgpt.com")!
         case .claude: return URL(string: "https://claude.com/product/claude-code")!
         case .codex:  return URL(string: "https://developers.openai.com/codex/cli")!
         }
@@ -39,6 +47,7 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     /// The tool's own sign-in, run in Terminal: Otto never sees the result.
     var loginArguments: [String] {
         switch self {
+        case .chatgpt: return []
         case .claude: return ["auth", "login"]
         case .codex:  return ["login"]
         }
@@ -53,6 +62,7 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         let common = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin"]
             .map { "\($0)/\(binaryName)" }
         switch self {
+        case .chatgpt: return []
         case .claude: return common + ["\(home)/.claude/local/claude"]
         case .codex:  return common + ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
                                        "/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex"]
@@ -76,6 +86,7 @@ struct EngineStatus: Equatable, Identifiable, Sendable {
 
 enum EngineLocator {
     nonisolated static func locate(_ engine: AIEngine) -> String? {
+        guard !engine.isAccount else { return nil }
         let fm = FileManager.default
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
         let fromPath = path.split(separator: ":").map { "\($0)/\(engine.binaryName)" }
@@ -87,6 +98,12 @@ enum EngineLocator {
     /// code of `codex login status`.
     nonisolated static func status(of engine: AIEngine) async -> EngineStatus {
         var status = EngineStatus(engine: engine)
+        if engine.isAccount {
+            // Always "there": signing in is all it takes.
+            status.path = "account"
+            status.signedIn = await MainActor.run { ChatGPTAccount.shared.isReady }
+            return status
+        }
         guard let path = locate(engine) else { return status }
         status.path = path
         let version = await ProcessRunner.run(path, ["--version"], timeout: 10)
@@ -94,6 +111,7 @@ enum EngineLocator {
             $0.split(separator: " ").first { $0.first?.isNumber == true }.map(String.init) ?? String($0)
         }
         switch engine {
+        case .chatgpt: break
         case .claude:
             let result = await ProcessRunner.run(path, ["auth", "status", "--json"], timeout: 10)
             if let object = try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any] {

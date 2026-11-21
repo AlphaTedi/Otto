@@ -474,12 +474,13 @@ private struct DictationPermissionRow: View {
 /// local features need none of it. 1 and 2 act on the rows.
 struct AIStepContent: View {
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var account = ChatGPTAccount.shared
 
     var body: some View {
         withPalette { p in
             VStack(alignment: .leading, spacing: 8) {
                 VStack(spacing: 0) {
-                    ForEach(Array(AIEngine.allCases.enumerated()), id: \.element) { index, engine in
+                    ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
                         OBPermissionRow(icon: .bolt, tint: index == 0 ? p.amber : p.success,
                                         title: engine.displayName,
                                         caption: connection.caption(for: engine)) {
@@ -487,7 +488,7 @@ struct AIStepContent: View {
                             if step == .connected {
                                 OBGrantedPill().transition(.opacity)
                             } else {
-                                OttoButton(title: AIConnection.title(of: step), key: .text("\(index + 1)"),
+                                OttoButton(title: AIConnection.title(of: step, engine: engine), key: .text("\(index + 1)"),
                                            size: .small, shortcutDescription: "\(index + 1)") {
                                     connection.act(on: engine)
                                 }

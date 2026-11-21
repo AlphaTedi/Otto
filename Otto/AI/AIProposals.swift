@@ -210,6 +210,8 @@ final class AIProposals: ObservableObject {
         case .notSignedIn: return String(format: L10n.t("ai.signInAgain"), engine.name)
         case .notInstalled: return String(format: L10n.t("ai.notInstalled"), engine.name)
         case .timedOut: return String(format: L10n.t("ai.timedOut"), engine.name)
+        case .usageLimit: return L10n.t("chatgpt.err.limit")
+        case .planDisabled: return L10n.t("chatgpt.err.plan")
         default: return String(format: L10n.t("ai.failed"), engine.name)
         }
     }

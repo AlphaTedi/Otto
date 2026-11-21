@@ -277,3 +277,18 @@ Piano completo: `~/.claude/plans/users-marcellozanetta-downloads-otto-b3-virtual
   2. **Carosello delle novità:** ultimo passo "Collega la tua AI" (`AIConnectRows`, tasti 1/2). L'id del tour è passato a `ai-powers-3`.
   3. **Inviti nel punto d'uso:** `AIInvite`, chiudibile e ricordato per id. Il primo è sotto un meeting trascritto senza riassunto.
 - **Usare o collegare un motore accende le AI powers:** scegliere un motore vale come sì.
+
+### Continua con ChatGPT (2026-11-21)
+
+- **Come funziona:** `Otto/AI/ChatGPTAccount.swift` implementa "Sign in with ChatGPT" per app open source e locali (developers.openai.com/siwc):
+  - OAuth con PKCE, con callback su 127.0.0.1:1455;
+  - client id assegnato al primo accesso;
+  - token nel Portachiavi, con il refresh token che ruota;
+  - richieste alla Responses API (`stream: true`, `store: false`, `text.format` json_schema).
+- **Nell'app:** è il motore `AIEngine.chatgpt`, il primo tra quelli offerti nei punti di collegamento. Claude Code compare solo se è installato, Codex solo se ha già fatto l'accesso.
+- **Stato al 21/11:** l'endpoint `authorize` risponde `400 invalid_authorize_request` anche a una richiesta conforme alla documentazione. L'accesso sembra riservato ai partner ammessi tramite il modulo di interesse di OpenAI. Otto lo controlla prima di aprire il browser e mostra "OpenAI non ha ancora aperto l'accesso con ChatGPT a Otto".
+- **Da verificare quando l'accesso sarà aperto:**
+  - quale parametro di callback contiene il client id assegnato;
+  - se `text.format` json_schema è accettato;
+  - la scelta del modello;
+  - il logo ufficiale sul bottone.

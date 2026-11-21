@@ -45,6 +45,22 @@ final class AIConnection: ObservableObject {
         }
     }
 
+    /// ChatGPT's sign-in changed: its row follows at once, no CLI to ask.
+    func accountChanged() {
+        if let index = engines.firstIndex(where: { $0.engine == .chatgpt }) {
+            engines[index].path = "account"
+            engines[index].signedIn = ChatGPTAccount.shared.isReady
+        }
+        objectWillChange.send()
+    }
+
+    /// "Continue with ChatGPT" went through: that is the choice.
+    func accountReady() {
+        UserDefaults.standard.set(true, forKey: AIExperiment.key)
+        accountChanged()
+        choose(.chatgpt)
+    }
+
     func refreshIfStale() {
         if Date().timeIntervalSince(lastCheck) > 60 { refresh() }
     }

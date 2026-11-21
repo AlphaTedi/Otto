@@ -21,7 +21,22 @@ import SwiftUI
 extension AIConnection {
     enum Step: Equatable { case install, connect, use, connected }
 
+    /// What the connect surfaces offer: ChatGPT always (a browser sign-in,
+    /// nothing to install); Claude only where Claude Code is already on
+    /// this Mac — Anthropic allows no "sign in with Claude" in other apps.
+    /// Codex is offered only when it is already signed in.
+    var offered: [AIEngine] {
+        [.chatgpt] + (status(of: .claude).isInstalled ? [.claude] : [])
+            // Codex already signed in (often inside the ChatGPT app): the
+            // same plan, and it works today.
+            + (status(of: .codex).signedIn ? [.codex] : [])
+    }
+
     func step(for engine: AIEngine) -> Step {
+        if engine == .chatgpt {
+            guard ChatGPTAccount.shared.isReady else { return .connect }
+            return chosen == engine ? .connected : .use
+        }
         let status = status(of: engine)
         if !status.isInstalled { return .install }
         if !status.signedIn { return .connect }
@@ -35,7 +50,7 @@ extension AIConnection {
         case .install: NSWorkspace.shared.open(engine.installURL)
         case .connect:
             UserDefaults.standard.set(true, forKey: AIExperiment.key)
-            signIn(engine)
+            if engine == .chatgpt { ChatGPTAccount.shared.signIn() } else { signIn(engine) }
         case .use:
             UserDefaults.standard.set(true, forKey: AIExperiment.key)
             choose(engine)
@@ -43,7 +58,8 @@ extension AIConnection {
         }
     }
 
-    static func title(of step: Step) -> String {
+    static func title(of step: Step, engine: AIEngine) -> String {
+        if engine == .chatgpt, step == .connect { return L10n.t("chatgpt.continue") }
         switch step {
         case .install: return L10n.t("ai.action.install")
         case .connect: return L10n.t("ai.action.connect")
@@ -53,6 +69,16 @@ extension AIConnection {
     }
 
     func caption(for engine: AIEngine) -> String {
+        if engine == .chatgpt {
+            let account = ChatGPTAccount.shared
+            if let problem = account.problem { return problem }
+            switch account.state {
+            case .signedOut: return L10n.t("chatgpt.caption.signedOut")
+            case .signingIn: return L10n.t("chatgpt.caption.signingIn")
+            case .ready: return L10n.t("chatgpt.caption.ready")
+            case .planDisabled: return L10n.t("chatgpt.err.plan")
+            }
+        }
         switch step(for: engine) {
         case .install: return String(format: L10n.t("ai.status.notInstalled"), engine.name)
         case .connect: return String(format: L10n.t("ai.status.signedOut"), engine.plan)
@@ -71,11 +97,12 @@ extension AIConnection {
 /// invites. 1 / 2 are the host's (FeatureTour).
 struct AIConnectRows: View {
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var account = ChatGPTAccount.shared
     @Environment(\.dsPalette) private var palette
 
     var body: some View {
         VStack(spacing: DSSpace.xs) {
-            ForEach(Array(AIEngine.allCases.enumerated()), id: \.element) { index, engine in
+            ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
                 row(engine, index: index)
             }
         }
@@ -101,14 +128,14 @@ struct AIConnectRows: View {
             if step == .connected {
                 HStack(spacing: DSSpace.xs) {
                     DockIcon(.check, size: 13).foregroundStyle(DSColor.live)
-                    Text(AIConnection.title(of: step)).font(DSType.meta).foregroundStyle(palette.textSecondary)
+                    Text(AIConnection.title(of: step, engine: engine)).font(DSType.meta).foregroundStyle(palette.textSecondary)
                 }
             } else {
-                PrimaryActionButton(title: AIConnection.title(of: step),
+                PrimaryActionButton(title: AIConnection.title(of: step, engine: engine),
                                     variant: step == .install ? .ghost : .primary, size: .xs) {
                     connection.act(on: engine)
                 }
-                .ottoTooltip(AIConnection.title(of: step), shortcut: "\(index + 1)")
+                .ottoTooltip(AIConnection.title(of: step, engine: engine), shortcut: "\(index + 1)")
                 .fixedSize()
             }
         }

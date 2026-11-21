@@ -75,8 +75,10 @@ final class FeatureTour: ObservableObject {
 
     func handleKey(keyCode: UInt16) -> Bool {
         switch keyCode {
-        case 18 where onConnectStep: AIConnection.shared.act(on: .claude)   // 1
-        case 19 where onConnectStep: AIConnection.shared.act(on: .codex)    // 2
+        case 18, 19 where onConnectStep:                                   // 1, 2
+            let offered = AIConnection.shared.offered
+            let index = keyCode == 18 ? 0 : 1
+            if offered.indices.contains(index) { AIConnection.shared.act(on: offered[index]) }
         case 123: back()                 // ←
         case 124, 36, 76: next()         // →, ⏎
         case 53: close()                 // Esc

@@ -12,10 +12,20 @@ enum AIRunner {
         case timedOut
         case failed(String)
         case badOutput
+        /// ChatGPT plan: the usage limit for now.
+        case usageLimit
+        /// ChatGPT plan: signed in, but plan usage not granted or not allowed.
+        case planDisabled
     }
 
     nonisolated static func json(_ engine: AIEngine, instructions: String, input: String,
                                  schema: [String: Any], timeout: TimeInterval = 60) async throws -> Data {
+        if engine == .chatgpt {
+            // As JSON: the dictionary is not Sendable across the hop.
+            let schemaJSON = try JSONSerialization.data(withJSONObject: schema)
+            return try await ChatGPTRunner.json(instructions: instructions, input: input,
+                                                schemaJSON: schemaJSON, timeout: timeout)
+        }
         guard let path = EngineLocator.locate(engine) else { throw Failure.notInstalled }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("otto-ai-\(UUID().uuidString)", isDirectory: true)
@@ -24,6 +34,8 @@ enum AIRunner {
         let schemaData = try JSONSerialization.data(withJSONObject: schema)
 
         switch engine {
+        case .chatgpt:
+            throw Failure.notInstalled
         case .claude:
             let result = await ProcessRunner.run(path, [
                 "-p", "--output-format", "json", "--model", "haiku",

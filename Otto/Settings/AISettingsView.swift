@@ -4,6 +4,7 @@ import SwiftUI
 /// AI powers are on at all (Otto/AI, docs/AI_PLAN.md).
 struct AISettingsView: View {
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var account = ChatGPTAccount.shared
     @AppStorage(AIExperiment.key) private var aiPowers = false
     @State private var trial: String?
     @State private var trying = false
@@ -64,6 +65,33 @@ struct AISettingsView: View {
 
     @ViewBuilder
     private func engineRow(_ status: EngineStatus) -> some View {
+        if status.engine == .chatgpt { chatGPTRow } else { toolRow(status) }
+    }
+
+    /// ChatGPT signed in in the browser: OpenAI's own copy for plan usage.
+    private var chatGPTRow: some View {
+        SettingRow(title: "ChatGPT", subtitle: connection.caption(for: .chatgpt)) {
+            switch account.state {
+            case .signedOut, .planDisabled:
+                Button(L10n.t("chatgpt.continue")) { connection.act(on: .chatgpt) }
+            case .signingIn:
+                ProgressView().controlSize(.small)
+            case .ready:
+                HStack {
+                    Link(L10n.t("chatgpt.manageUsage"), destination: ChatGPTAccount.manageUsage)
+                    if connection.chosen == .chatgpt {
+                        StatusLabel(text: "In use", icon: "checkmark.circle.fill").foregroundStyle(.secondary)
+                    } else {
+                        Button("Use") { connection.choose(.chatgpt) }
+                    }
+                    Button(L10n.t("chatgpt.signOut")) { account.signOut() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func toolRow(_ status: EngineStatus) -> some View {
         let engine = status.engine
         SettingRow(title: engine.name, subtitle: subtitle(status)) {
             if !status.isInstalled {
