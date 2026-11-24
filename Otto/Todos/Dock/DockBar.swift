@@ -183,9 +183,11 @@ struct DockSplitButton: View {
             DockIcon(half.glyph, size: NotchContainerMetrics.roundIcon + 2)
                 .foregroundStyle(half.isOn ? half.onIcon : (hover ? DSDock.iconHover : half.iconColor))
                 .frame(width: NotchContainerMetrics.roundButton, height: NotchContainerMetrics.roundButton)
+                // Inset like the spaces' highlight (dockPadding), so the
+                // two circles side by side are one size (2026-11-24).
                 .background(Circle()
                     .fill(half.isOn ? half.onTint.opacity(0.3) : (hover ? DSDock.rowHover : .clear))
-                    .padding(DSSpace.xxs))
+                    .padding(NotchContainerMetrics.dockPadding))
                 .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
@@ -249,7 +251,9 @@ struct SpaceDock: View {
     }
     /// Where the highlight sits — parked on the last space in Notes.
     private var parkedID: UUID? { store.activeCollectionID }
-    private var inNotes: Bool { store.panelMode == .notes || store.panelMode == .calendar }
+    /// Notes or the Voice page: no space is "open", the highlight fades
+    /// (the first space stayed lit on Voice, 2026-11-24).
+    private var inNotes: Bool { [.notes, .calendar, .voice].contains(store.panelMode) }
 
     private var overflows: Bool { contentWidth > NotchContainerMetrics.dockMaxWidth }
 
