@@ -11,12 +11,40 @@
 import SwiftUI
 
 struct OttoEyesLogo: View {
+    /// What the pupils do. `curious` is the handoff's motion; the other two
+    /// are the notch's (Marcello, 2026-11-24):
+    enum Mode: Equatable {
+        case curious
+        /// Both pupils circling their sockets — a loader: "transcribing".
+        case spinning
+        /// Looking down from under the notch, drifting a little: "nothing heard".
+        case lookingDown
+    }
+
     var color: Color = Color(red: 0.980, green: 0.976, blue: 0.961) // #FAF9F5
     var isAnimating: Bool = true
+    var mode: Mode = .curious
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When the current mode began: the spin winds up from the pupils' rest.
+    @State private var modeStart = Date()
 
-    init(color: Color = Color(red: 0.980, green: 0.976, blue: 0.961), isAnimating: Bool = true) {
-        self.color = color; self.isAnimating = isAnimating
+    init(color: Color = Color(red: 0.980, green: 0.976, blue: 0.961), isAnimating: Bool = true,
+         mode: Mode = .curious) {
+        self.color = color; self.isAnimating = isAnimating; self.mode = mode
+    }
+
+    private func offset(at t: Double, now: Date) -> CGPoint {
+        switch mode {
+        case .curious:
+            return OttoEyesMotion.eyeOffset(at: t)
+        case .spinning:
+            // Wound up over 0.4 s, then one turn every 0.9 s.
+            let ramp = min(1, now.timeIntervalSince(modeStart) / 0.4)
+            let angle = t * 2 * .pi / 0.9
+            return CGPoint(x: cos(angle) * 72 * ramp, y: sin(angle) * 72 * ramp)
+        case .lookingDown:
+            return CGPoint(x: sin(t * 1.3) * 34, y: 58)
+        }
     }
 
     var body: some View {
@@ -28,8 +56,8 @@ struct OttoEyesLogo: View {
                 gc.translateBy(x: (size.width - 971 * s) / 2, y: (size.height - 473 * s) / 2)
                 gc.scaleBy(x: s, y: s)
                 gc.fill(OttoEyesMotion.tPath, with: .color(color))
-                let o = OttoEyesMotion.eyeOffset(at: t)
-                let b = OttoEyesMotion.blink(at: t)
+                let o = offset(at: t, now: ctx.date)
+                let b = mode == .spinning ? 1 : OttoEyesMotion.blink(at: t)
                 for e in OttoEyesMotion.eyes {
                     var p = Path(ellipseIn: CGRect(x: e.socket.x - 158.88, y: e.socket.y - 158.88, width: 317.76, height: 317.76))
                     let r = 57.48, h = 2 * r * b
@@ -40,6 +68,7 @@ struct OttoEyesLogo: View {
             }
         }
         .aspectRatio(971.0 / 473.0, contentMode: .fit)
+        .onChange(of: mode) { _ in modeStart = Date() }
         .accessibilityLabel("Otto")
     }
 }

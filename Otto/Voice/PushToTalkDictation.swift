@@ -26,8 +26,10 @@ final class PushToTalkDictation: ObservableObject {
         case transcribing
         /// Nowhere to paste: the text waits for Copy.
         case ready(String)
-        /// A short word in the band (nothing heard, mic busy, a failure).
+        /// A short word in the band (mic busy, a failure, "pasted").
         case notice(String)
+        /// Nothing was heard: the eyes peek out of the notch.
+        case nothingHeard
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -115,7 +117,7 @@ final class PushToTalkDictation: ObservableObject {
     /// The words, wherever they belong. Also the harness's entry point.
     func deliver(_ text: String) {
         guard !text.isEmpty else {
-            show(.notice(L10n.t("voice.err.nothingHeard.short")), for: 2)
+            show(.nothingHeard, for: 2.5)
             return
         }
         // Asked again now: an Electron app builds its tree only after the
@@ -155,7 +157,7 @@ final class PushToTalkDictation: ObservableObject {
 
     private var isTransient: Bool {
         switch phase {
-        case .ready, .notice: return true
+        case .ready, .notice, .nothingHeard: return true
         default: return false
         }
     }

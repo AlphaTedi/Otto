@@ -108,13 +108,15 @@ enum NotchPresenceState: Equatable {
     case dictatingLocked
     /// A short word in the band: nothing heard, the mic is busy…
     case notice(String)
+    /// Push-to-talk heard nothing: Otto's eyes peek out under the housing.
+    case nothingHeard
 
     /// Recording or wrapping up: the closed notch grows a band below the
     /// camera housing to show it (NotchActivityView), whatever the presence
     /// setting says — Otto listening must never be invisible.
     var isActivity: Bool {
         switch self {
-        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice: return true
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard: return true
         default: return false
         }
     }
@@ -215,6 +217,7 @@ final class NotchPresence: ObservableObject {
         case .recording: dictation = PushToTalkDictation.shared.isLocked ? .dictatingLocked : .dictating
         case .transcribing: dictation = .wrappingUp
         case .notice(let text): dictation = .notice(text)
+        case .nothingHeard: dictation = .nothingHeard
         case .idle, .ready: dictation = nil
         }
         if let dictation {
@@ -269,6 +272,7 @@ extension NotchPresenceState {
         case .dictating: return "dictating"
         case .dictatingLocked: return "dictatingLocked"
         case .notice(let text): return "notice(\(text))"
+        case .nothingHeard: return "nothingHeard"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
                  + "label='\(c.label)' minutes=\(c.minutes))"
@@ -323,7 +327,7 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
-        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice:
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard:
             // Drawn in the band below instead (NotchActivityView).
             EmptyView()
         case .countdown(let countdown):
@@ -352,7 +356,7 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
-        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice:
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard:
             EmptyView()
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
@@ -403,7 +407,7 @@ struct NotchActivityView: View {
     /// Notices and a locked dictation take the band; the rest, the wings.
     static func usesBand(_ state: NotchPresenceState) -> Bool {
         switch state {
-        case .notice, .dictatingLocked: return true
+        case .notice, .dictatingLocked, .nothingHeard: return true
         default: return false
         }
     }
@@ -422,6 +426,9 @@ struct NotchActivityView: View {
         Group {
             if state == .dictatingLocked {
                 LockedDictationBar(outerRadius: cornerRadius)
+                    .frame(height: Self.bandHeight)
+            } else if state == .nothingHeard {
+                NothingHeardEyes()
                     .frame(height: Self.bandHeight)
             } else if case .notice(let text) = state {
                 Text(text)
@@ -447,7 +454,10 @@ struct NotchActivityView: View {
 
     @ViewBuilder private var leading: some View {
         if state == .wrappingUp {
-            ProgressView().controlSize(.mini)
+            // Otto's eyes, the pupils circling: the loader (2026-11-24).
+            OttoEyesLogo(color: DSColor.onNotchSurface, mode: .spinning)
+                .frame(height: DSSpace.l)
+                .accessibilityLabel(L10n.t("presence.transcribing"))
         } else {
             DSRecordingDot()
         }
@@ -456,15 +466,30 @@ struct NotchActivityView: View {
     @ViewBuilder private var trailing: some View {
         switch state {
         case .wrappingUp:
-            OttoEyesLogo(color: DSColor.onNotchSurface)
-                .frame(height: DSSpace.l)
-                .accessibilityLabel(L10n.t("presence.transcribing"))
+            EmptyView()
         case .dictating:
             DictationLevels()
         default:
             DSLiveWaveform(bars: 4, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.l)
                 .fixedSize()
         }
+    }
+}
+
+/// Nothing was heard: Otto's eyes slide down out of the housing, look
+/// down at you, wander a little, and go back up as the band closes — like
+/// the empty states' peeking logo, upside down (Marcello, 2026-11-24).
+private struct NothingHeardEyes: View {
+    @State private var out = false
+
+    var body: some View {
+        OttoEyesLogo(color: DSColor.onNotchSurface, mode: .lookingDown)
+            .frame(height: DSSpace.xxl + DSSpace.xs)
+            .offset(y: out ? 0 : -NotchActivityView.bandHeight)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .onAppear { withAnimation(Motion.snap) { out = true } }
+            .accessibilityLabel(L10n.t("voice.err.nothingHeard.short"))
     }
 }
 

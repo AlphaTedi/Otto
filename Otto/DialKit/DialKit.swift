@@ -332,7 +332,7 @@ enum DialStager {
             toBrowsing()
             notch.forceCollapse()
             PushToTalkDictation.shared.stage(state == .pttRecording ? .recording(since: Date())
-                : state == .pttTranscribing ? .transcribing : .notice(L10n.t("voice.err.nothingHeard.short")))
+                : state == .pttTranscribing ? .transcribing : .nothingHeard)
         case .pttLocked:
             toBrowsing()
             notch.forceCollapse()
