@@ -419,7 +419,14 @@ struct NotchActivityView: View {
 
     /// How much wider than the housing the silhouette grows.
     static func extraWidth(for state: NotchPresenceState) -> CGFloat {
-        usesBand(state) ? bandOutset * 2 : wingWidth * 2
+        usesBand(state) ? bandOutset * 2 : wingWidth(for: state) * 2
+    }
+
+    /// The spinner needs more room than the dot: in 28 it reached under the
+    /// camera housing (2026-11-24). 40, with the spinner held to the outer
+    /// side, as far from the edge as from the top and bottom.
+    static func wingWidth(for state: NotchPresenceState) -> CGFloat {
+        state == .wrappingUp ? DSSize.controlXL : wingWidth
     }
 
     /// How far the band reaches past the housing on each side: at exactly
@@ -445,9 +452,10 @@ struct NotchActivityView: View {
                     .frame(height: Self.bandHeight)
             } else {
                 HStack(spacing: 0) {
-                    leading.frame(width: Self.wingWidth)
+                    leading.frame(width: Self.wingWidth(for: state),
+                                  alignment: state == .wrappingUp ? .leading : .center)
                     Color.clear.frame(width: notchWidth)
-                    trailing.frame(width: Self.wingWidth)
+                    trailing.frame(width: Self.wingWidth(for: state))
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -460,6 +468,7 @@ struct NotchActivityView: View {
     @ViewBuilder private var leading: some View {
         if state == .wrappingUp {
             PupilSpinner()
+                .padding(.leading, DSSpace.l)
                 .accessibilityLabel(L10n.t("presence.transcribing"))
         } else {
             DSRecordingDot()
@@ -487,30 +496,56 @@ struct NotchActivityView: View {
 struct NothingHeardEyes: View {
     @State private var out = false
 
-    /// The logo's width; its height follows (971 × 473).
-    private static let logoWidth: CGFloat = DSSize.controlXL * 3
-    private static var logoHeight: CGFloat { logoWidth * 473 / 971 }
-    /// How much of the logo shows below the housing: the eyes' lower half.
-    private static var peek: CGFloat { logoHeight * 0.5 }
-    /// The band: the peek, the words, and air.
-    static var height: CGFloat { (peek + DSSpace.s + DSSpace.xl + DSSpace.xl).rounded() }
+    /// One eye; their lower halves show below the housing.
+    private static let eye: CGFloat = DSSpace.xxl + DSSpace.xs
+    private static var peek: CGFloat { eye / 2 }
+    /// The band: the peek, air, the words, air below (2026-11-24: the words
+    /// sat on the notch's edge and the eyes on the words).
+    static var height: CGFloat { peek + DSSpace.l + DSSpace.xl + DSSpace.l + DSSpace.xl }
 
     var body: some View {
-        VStack(spacing: DSSpace.s) {
-            OttoEyesLogo(color: DSColor.onNotchSurface, mode: .lookingDown)
-                .frame(width: Self.logoWidth, height: Self.logoHeight)
-                // Its top half above the band, under the housing (black on
-                // black: hidden); sliding down from fully hidden.
+        VStack(spacing: DSSpace.l) {
+            OttoPeekingEyes(size: Self.eye)
+                // The upper half above the band, under the housing; sliding
+                // down from fully hidden.
                 .frame(height: Self.peek, alignment: .bottom)
-                .offset(y: out ? 0 : -Self.logoHeight)
+                .offset(y: out ? 0 : -Self.eye)
             Text(L10n.t("voice.err.nothingHeard.short"))
                 .font(DSType.label)
                 .foregroundStyle(DSColor.onNotchSurface)
                 .lineLimit(1)
         }
-        .padding(.bottom, DSSpace.xl)
+        .padding(.bottom, DSSpace.l + DSSpace.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .onAppear { withAnimation(Motion.snap) { out = true } }
+    }
+}
+
+/// Just Otto's two eyes — the logo's "o"s, white with dark pupils — looking
+/// down and around. Under Reduce Motion they hold, looking down.
+private struct OttoPeekingEyes: View {
+    let size: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(paused: Motion.isReduced)) { context in
+            let t = Motion.isReduced ? 0 : context.date.timeIntervalSinceReferenceDate
+            Canvas { gc, canvas in
+                let r = size / 2
+                let pupil = r * 57.48 / 158.88
+                // Down, wandering side to side; the same look in both eyes.
+                let dx = (sin(t * 1.1) * 0.45 + sin(t * 2.9) * 0.07) * (r - pupil)
+                let dy = (0.42 + sin(t * 0.8) * 0.12) * (r - pupil)
+                for cx in [r, canvas.width - r] {
+                    gc.fill(Path(ellipseIn: CGRect(x: cx - r, y: 0, width: size, height: size)),
+                            with: .color(DSColor.onNotchSurface))
+                    gc.fill(Path(ellipseIn: CGRect(x: cx + dx - pupil, y: r + dy - pupil,
+                                                   width: pupil * 2, height: pupil * 2)),
+                            with: .color(DSColor.notchSurface))
+                }
+            }
+        }
+        .frame(width: size * 2 + DSSpace.m, height: size)
+        .accessibilityHidden(true)
     }
 }
 
