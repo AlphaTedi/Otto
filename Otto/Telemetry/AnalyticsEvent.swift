@@ -150,6 +150,7 @@ extension DiscoverItem {
         case .tasks: return "tasks"
         case .notes: return "notes"
         case .meetings: return "meetings"
+        case .voice: return "voice"
         }
     }
 }

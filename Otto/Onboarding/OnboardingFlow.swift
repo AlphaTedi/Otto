@@ -147,7 +147,7 @@ struct OnboardingFlowView: View {
     }
 
     private var glowIdentity: String {
-        "\(model.discoverItem == .meetings)-\(model.displayMode)-\(model.shortcutDetected)"
+        "\(model.discoverItem.rawValue >= DiscoverItem.meetings.rawValue ? model.discoverItem.rawValue : 0)-\(model.displayMode)-\(model.shortcutDetected)"
     }
 
     @ViewBuilder

@@ -19,6 +19,11 @@ enum OnboardingStep: Int, CaseIterable {
 /// The Discover tour's three stops. A tour, not a choice: nothing is saved.
 enum DiscoverItem: Int, CaseIterable {
     case tasks, notes, meetings
+    /// Record a meeting, dictate anywhere (2026-11-24): where AI powers exist.
+    case voice
+
+    var isShown: Bool { self != .voice || AIExperiment.isAvailable }
+    static var shown: [DiscoverItem] { allCases.filter(\.isShown) }
 }
 
 /// Where Otto lives, chosen on the style step. Not a value of its own: it is
@@ -111,7 +116,7 @@ final class OnboardingModel: ObservableObject {
 
     func advance() {
         guard canAdvance else { return }
-        if step == .discover, let next = DiscoverItem(rawValue: discoverItem.rawValue + 1) {
+        if step == .discover, let next = DiscoverItem(rawValue: discoverItem.rawValue + 1), next.isShown {
             show(next); return
         }
         guard var next = OnboardingStep(rawValue: step.rawValue + 1) else { return }
@@ -133,7 +138,7 @@ final class OnboardingModel: ObservableObject {
         }
         guard var previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
         if !previous.isShown, let before = OnboardingStep(rawValue: previous.rawValue - 1) { previous = before }
-        if previous == .discover { discoverItem = .meetings }
+        if previous == .discover { discoverItem = DiscoverItem.shown.last ?? .meetings }
         go(to: previous, direction: -1)
     }
 

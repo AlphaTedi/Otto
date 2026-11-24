@@ -55,7 +55,7 @@ func onboardingGlows(_ model: OnboardingModel) -> [OBGlow] {
                 OBGlow(hue: .amber, x: 0.72, y: 1.25, rx: 380, ry: 260, alpha: 0.16)]
     case .discover:
         // Amber on Meetings only (v3 §4.2).
-        return [OBGlow(hue: model.discoverItem == .meetings ? .amber : .violet,
+        return [OBGlow(hue: model.discoverItem == .meetings ? .amber : (model.discoverItem == .voice ? .pink : .violet),
                        x: 0.50, y: 0.00, rx: 460, ry: 320, alpha: 0.50),
                 faintViolet]
     case .style:
@@ -143,6 +143,7 @@ struct DiscoverPanel: View {
                 case .tasks: NotchTasksPreview()
                 case .notes: NotePreview()
                 case .meetings: MeetingPreview()
+                case .voice: VoicePreview().padding(.top, 0)
                 }
             }
             .id(model.discoverItem)
@@ -151,7 +152,7 @@ struct DiscoverPanel: View {
 
             VStack {
                 Spacer()
-                OBPageDots(count: DiscoverItem.allCases.count, current: model.discoverItem.rawValue)
+                OBPageDots(count: DiscoverItem.shown.count, current: model.discoverItem.rawValue)
                     .padding(.bottom, 26)
             }
         }
@@ -283,19 +284,8 @@ struct PermissionsStepContent: View {
                     }
                     loginRow(p)
                 }
-                if let summary = permissions.calendarSummary {
-                    Text(summary)
-                        .obFont(11.5)
-                        .foregroundStyle(p.textTertiary)
-                        .lineLimit(2)
-                        .transition(.opacity)
-                }
-                // No switch for usage data (Marcello, 2026-11-02): one quiet
-                // line saying what happens and where to turn it off.
-                Text(L10n.t("ob.perm.usageNote"))
-                    .obFont(10.5)
-                    .foregroundStyle(p.textTertiary)
-                    .padding(.top, 6)
+                // No calendar count and no usage note (Marcello,
+                // 2026-11-24): the step is the three rows and nothing else.
             }
             .animation(.easeInOut(duration: 0.3), value: permissions.calendar)
         }
@@ -365,6 +355,12 @@ struct PermissionsPanel: View {
                     .position(Self.onRing(radius: 150, degrees: -90))
                 PermissionChip(icon: .power, tint: p.pink, granted: permissions.loginEnabled)
                     .position(Self.onRing(radius: 150, degrees: 155))
+                // Dictate anywhere, where its row is shown.
+                if AIExperiment.isOn {
+                    PermissionChip(icon: .bolt, tint: p.violet,
+                                   granted: PushToTalkKey.hasPermission && TextTarget.hasPermission)
+                        .position(Self.onRing(radius: 150, degrees: 25))
+                }
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
             .accessibilityHidden(true)
@@ -447,7 +443,7 @@ private struct DictationPermissionRow: View {
         withPalette { p in
             OBPermissionRow(icon: .bolt, tint: p.amber,
                             title: L10n.t("dictation.enable"),
-                            caption: L10n.t("dictation.enableHint")) {
+                            caption: L10n.t("ob.perm.dictate.caption")) {
                 if granted {
                     OBGrantedPill().transition(.opacity)
                 } else {
@@ -476,31 +472,25 @@ struct AIStepContent: View {
     @ObservedObject private var connection = AIConnection.shared
     @ObservedObject private var account = ChatGPTAccount.shared
 
+    /// One OR the other (Marcello, 2026-11-24): each engine its own card,
+    /// "or" between them — never two rows that read as a checklist.
     var body: some View {
         withPalette { p in
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(spacing: 0) {
-                    ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
-                        OBPermissionRow(icon: .bolt, tint: index == 0 ? p.amber : p.success,
-                                        title: engine.displayName,
-                                        caption: connection.caption(for: engine)) {
-                            let step = connection.step(for: engine)
-                            if step == .connected {
-                                OBGrantedPill().transition(.opacity)
-                            } else {
-                                OttoButton(title: AIConnection.title(of: step, engine: engine), key: .text("\(index + 1)"),
-                                           size: .small, shortcutDescription: "\(index + 1)") {
-                                    connection.act(on: engine)
-                                }
-                                .transition(.opacity)
-                            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
+                    if index > 0 {
+                        HStack(spacing: 10) {
+                            Rectangle().fill(p.divider).frame(height: 1)
+                            Text(L10n.t("ai.connect.or")).obFont(11, 600).foregroundStyle(p.textTertiary)
+                            Rectangle().fill(p.divider).frame(height: 1)
                         }
                     }
+                    card(engine, p)
                 }
                 Text(L10n.t("ai.connect.later"))
                     .obFont(10.5)
                     .foregroundStyle(p.textTertiary)
-                    .padding(.top, 6)
+                    .padding(.top, 4)
             }
             .animation(.easeInOut(duration: 0.3), value: connection.engines)
         }
@@ -508,12 +498,47 @@ struct AIStepContent: View {
             connection.refresh()
         }
     }
+
+    private func card(_ engine: AIEngine, _ p: OBPalette) -> some View {
+        let step = connection.step(for: engine)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(engine.displayName).obFont(13, 600).foregroundStyle(p.textPrimary)
+                Text(connection.caption(for: engine)).obFont(11.5).foregroundStyle(p.textTertiary)
+                    .lineLimit(1)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            if step == .connected {
+                // "Connected", not the permissions' "Granted".
+                OBPill(text: L10n.t("ai.action.connected"), foreground: p.ink(0.75), background: p.ink(0.06)) {
+                    OBIconView(icon: .check, size: 12, color: p.success)
+                }
+                .transition(.opacity)
+            } else {
+                OttoButton(title: Self.title(step), size: .small, showsKey: false) {
+                    connection.act(on: engine)
+                }
+                .fixedSize()
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink(0.05)))
+    }
+
+    /// Short words that fit the row: "Connect", not "Continue with ChatGPT".
+    private static func title(_ step: AIConnection.Step) -> String {
+        step == .connect ? L10n.t("ai.action.connect") : AIConnection.title(of: step, engine: .claude)
+    }
 }
 
 /// The step's picture: what AI adds — a spoken line sorted into sections.
 struct AIPanel: View {
     var body: some View {
-        AIFeatureMedia(bleeds: false)
+        // Talking, turned into to-dos — what AI adds (2026-11-24).
+        TalkToTodosPreview()
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
     }
 }

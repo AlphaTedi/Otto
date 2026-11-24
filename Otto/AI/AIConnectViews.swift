@@ -26,10 +26,14 @@ extension AIConnection {
     /// this Mac — Anthropic allows no "sign in with Claude" in other apps.
     /// Codex is offered only when it is already signed in.
     var offered: [AIEngine] {
-        [.chatgpt] + (status(of: .claude).isInstalled ? [.claude] : [])
-            // Codex already signed in (often inside the ChatGPT app): the
-            // same plan, and it works today.
-            + (status(of: .codex).signedIn ? [.codex] : [])
+        [chatGPTEngine] + (status(of: .claude).isInstalled ? [.claude] : [])
+    }
+
+    /// The one "ChatGPT" row: the browser sign-in, or Codex when it is
+    /// already signed in on this Mac and the sign-in is not — the same
+    /// plan either way, so never two rows (Marcello, 2026-11-24).
+    var chatGPTEngine: AIEngine {
+        !ChatGPTAccount.shared.isReady && status(of: .codex).signedIn ? .codex : .chatgpt
     }
 
     func step(for engine: AIEngine) -> Step {

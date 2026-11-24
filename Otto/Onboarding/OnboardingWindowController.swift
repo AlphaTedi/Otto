@@ -198,6 +198,7 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             ("02a-discover-tasks", .discover, .tasks, nil, false),
             ("02b-discover-notes", .discover, .notes, nil, false),
             ("02c-discover-meetings", .discover, .meetings, nil, false),
+            ("02d-discover-voice", .discover, .voice, nil, false),
             ("03a-style-notch", .style, .tasks, .notch, false),
             ("03b-style-floating", .style, .tasks, .floating, false),
             ("04a-shortcut-waiting", .shortcut, .tasks, nil, false),

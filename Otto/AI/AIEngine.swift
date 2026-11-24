@@ -22,9 +22,8 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     /// What people call it: the product their plan is for.
     var displayName: String {
         switch self {
-        case .chatgpt: return "ChatGPT"
+        case .chatgpt, .codex: return "ChatGPT"
         case .claude: return "Claude"
-        case .codex:  return "Codex"
         }
     }
 
