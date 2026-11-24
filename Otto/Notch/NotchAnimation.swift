@@ -159,6 +159,11 @@ enum Motion {
     /// An icon swapping for another with a little pop: Copy → ✓.
     static var pop: Animation        { isReduced ? fade : .spring(duration: 0.32, bounce: 0.4) }
 
+    /// A spinner's turn, forever. Nil under Reduce Motion: it holds still.
+    static var spin: Animation? {
+        isReduced ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false)
+    }
+
     /// A menu or popover opening/closing in place.
     static var menu: Animation       { isReduced ? fade : .spring(response: 0.34, dampingFraction: 0.86) }
 }

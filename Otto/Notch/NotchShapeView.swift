@@ -155,7 +155,7 @@ struct NotchShapeView: View {
     /// Marcello's own design (2026-11-15).
     private var activityBand: CGFloat {
         guard let presenceState, presenceState.isActivity, NotchActivityView.usesBand(presenceState) else { return 0 }
-        return NotchActivityView.bandHeight
+        return NotchActivityView.bandHeight(for: presenceState)
     }
 
     private var currentWidth: CGFloat { width(for: state) }
@@ -292,7 +292,7 @@ struct NotchShapeView: View {
                         .frame(width: currentWidth - currentFilletRadius * 2, height: notchSize.height)
                 } else if let presenceState, presenceState.isActivity {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: currentHeight - NotchActivityView.bandHeight)
+                        Color.clear.frame(height: currentHeight - NotchActivityView.bandHeight(for: presenceState))
                         NotchActivityView(state: presenceState, cornerRadius: bottomCornerRadius)
                     }
                     .frame(width: currentWidth - currentFilletRadius * 2, height: currentHeight)

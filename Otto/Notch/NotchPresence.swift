@@ -397,8 +397,13 @@ struct NotchActivityView: View {
     /// The silhouette's bottom corner radius, for controls concentric with it.
     var cornerRadius: CGFloat = DSRadius.control
 
-    /// The band's height under the housing (notices only).
+    /// The band's height under the housing (notices, the locked dictation).
     static let bandHeight: CGFloat = DSSize.controlLG
+
+    /// "Nothing heard" is taller: the eyes' lower half, then the words.
+    static func bandHeight(for state: NotchPresenceState) -> CGFloat {
+        state == .nothingHeard ? NothingHeardEyes.height : bandHeight
+    }
     /// Each wing beside the housing: just the dot or the bars, close to the
     /// housing, with a few points to the outer edge (Marcello, 2026-11-15 —
     /// 36 left a gap, 24 touched the edge).
@@ -429,7 +434,7 @@ struct NotchActivityView: View {
                     .frame(height: Self.bandHeight)
             } else if state == .nothingHeard {
                 NothingHeardEyes()
-                    .frame(height: Self.bandHeight)
+                    .frame(height: NothingHeardEyes.height)
             } else if case .notice(let text) = state {
                 Text(text)
                     .font(DSType.label)
@@ -454,9 +459,7 @@ struct NotchActivityView: View {
 
     @ViewBuilder private var leading: some View {
         if state == .wrappingUp {
-            // Otto's eyes, the pupils circling: the loader (2026-11-24).
-            OttoEyesLogo(color: DSColor.onNotchSurface, mode: .spinning)
-                .frame(height: DSSpace.l)
+            PupilSpinner()
                 .accessibilityLabel(L10n.t("presence.transcribing"))
         } else {
             DSRecordingDot()
@@ -476,20 +479,88 @@ struct NotchActivityView: View {
     }
 }
 
-/// Nothing was heard: Otto's eyes slide down out of the housing, look
-/// down at you, wander a little, and go back up as the band closes — like
-/// the empty states' peeking logo, upside down (Marcello, 2026-11-24).
-private struct NothingHeardEyes: View {
+/// Nothing was heard (Marcello, 2026-11-24): the words stay, and above them
+/// Otto peeks out of the notch — the empty state's peeking logo upside down.
+/// The logo is large and its top half stays hidden under the housing; the
+/// lower halves of the eyes show, the pupils looking around. It slides down
+/// on arrival; the band closing takes it back up.
+struct NothingHeardEyes: View {
     @State private var out = false
 
+    /// The logo's width; its height follows (971 × 473).
+    private static let logoWidth: CGFloat = DSSize.controlXL * 3
+    private static var logoHeight: CGFloat { logoWidth * 473 / 971 }
+    /// How much of the logo shows below the housing: the eyes' lower half.
+    private static var peek: CGFloat { logoHeight * 0.5 }
+    /// The band: the peek, the words, and air.
+    static var height: CGFloat { (peek + DSSpace.s + DSSpace.xl + DSSpace.xl).rounded() }
+
     var body: some View {
-        OttoEyesLogo(color: DSColor.onNotchSurface, mode: .lookingDown)
-            .frame(height: DSSpace.xxl + DSSpace.xs)
-            .offset(y: out ? 0 : -NotchActivityView.bandHeight)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .onAppear { withAnimation(Motion.snap) { out = true } }
-            .accessibilityLabel(L10n.t("voice.err.nothingHeard.short"))
+        VStack(spacing: DSSpace.s) {
+            OttoEyesLogo(color: DSColor.onNotchSurface, mode: .lookingDown)
+                .frame(width: Self.logoWidth, height: Self.logoHeight)
+                // Its top half above the band, under the housing (black on
+                // black: hidden); sliding down from fully hidden.
+                .frame(height: Self.peek, alignment: .bottom)
+                .offset(y: out ? 0 : -Self.logoHeight)
+            Text(L10n.t("voice.err.nothingHeard.short"))
+                .font(DSType.label)
+                .foregroundStyle(DSColor.onNotchSurface)
+                .lineLimit(1)
+        }
+        .padding(.bottom, DSSpace.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onAppear { withAnimation(Motion.snap) { out = true } }
+    }
+}
+
+/// Transcribing (Marcello, 2026-11-24): Otto's logo for a beat; the letters
+/// go and only the two pupils stay; they slide together onto a ring and
+/// become an arc spinner (loading-ui's "arc"), turning until it is done.
+private struct PupilSpinner: View {
+    /// 0 the logo · 1 just the pupils · 2 the arc
+    @State private var stage = 0
+    @State private var turn = false
+
+    private static let size: CGFloat = DSSpace.xxl - DSSpace.xxs
+    private static let line: CGFloat = 2
+    /// The logo at this height leaves exactly the two pupils' spacing.
+    private static let logoHeight: CGFloat = DSSpace.l
+    private static var pupilGap: CGFloat { logoHeight * 971 / 473 * (837.043 - 183.8) / 971 }
+    private static var pupil: CGFloat { logoHeight * 2 * 57.48 / 473 }
+
+    var body: some View {
+        ZStack {
+            OttoEyesLogo(color: DSColor.onNotchSurface, isAnimating: false)
+                .frame(height: Self.logoHeight)
+                .opacity(stage == 0 ? 1 : 0)
+            // The pupils, white now the letters are gone; together onto the ring.
+            ForEach([-1.0, 1.0], id: \.self) { side in
+                Circle()
+                    .fill(DSColor.onNotchSurface)
+                    .frame(width: Self.pupil, height: Self.pupil)
+                    .offset(x: stage == 2 ? side * Self.size / 2 : side * Self.pupilGap / 2,
+                            y: Self.logoHeight * (253.884 - 236.5) / 473)
+                    .opacity(stage == 1 ? 1 : 0)
+            }
+            Circle()
+                .stroke(DSColor.onNotchSurface.opacity(0.18), lineWidth: Self.line)
+                .opacity(stage == 2 ? 1 : 0)
+            Circle()
+                .trim(from: 0, to: stage == 2 ? 0.3 : 0.02)
+                .stroke(DSColor.onNotchSurface, style: StrokeStyle(lineWidth: Self.line, lineCap: .round))
+                .rotationEffect(.degrees(turn ? 360 : 0))
+                .opacity(stage == 2 ? 1 : 0)
+        }
+        .frame(width: Self.size, height: Self.size)
+        .task {
+            guard !Motion.isReduced else { stage = 2; return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            withAnimation(Motion.appear) { stage = 1 }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            withAnimation(Motion.snap) { stage = 2 }
+            if let spin = Motion.spin { withAnimation(spin) { turn = true } }
+        }
     }
 }
 

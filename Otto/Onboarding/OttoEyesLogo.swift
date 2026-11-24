@@ -43,7 +43,8 @@ struct OttoEyesLogo: View {
             let angle = t * 2 * .pi / 0.9
             return CGPoint(x: cos(angle) * 72 * ramp, y: sin(angle) * 72 * ramp)
         case .lookingDown:
-            return CGPoint(x: sin(t * 1.3) * 34, y: 58)
+            // Looking around, mostly down: the lower half is what shows.
+            return CGPoint(x: sin(t * 1.1) * 52 + sin(t * 2.9) * 8, y: 46 + sin(t * 0.8) * 14)
         }
     }
 
