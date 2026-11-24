@@ -146,8 +146,11 @@ struct TextTarget {
 
     /// The text into the focused field of the frontmost app: clipboard, ⌘V,
     /// then the person's own clipboard back, every type it held.
+    /// `keep`: leave the text on the clipboard afterwards instead of putting
+    /// the person's own back — for long dictations, so a paste that landed
+    /// nowhere is one ⌘V away.
     @MainActor
-    static func paste(_ text: String) {
+    static func paste(_ text: String, keep: Bool = false) {
         let board = NSPasteboard.general
         let saved: [NSPasteboardItem] = (board.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
@@ -171,7 +174,7 @@ struct TextTarget {
         // Long enough for the app to read the clipboard; not restored if the
         // person copied something else in between.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            guard board.changeCount == changeAfterOurs else { return }
+            guard !keep, board.changeCount == changeAfterOurs else { return }
             board.clearContents()
             if !saved.isEmpty { board.writeObjects(saved) }
         }

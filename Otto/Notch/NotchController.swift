@@ -662,7 +662,7 @@ class NotchController: ObservableObject {
             // Revoke key status + stop intercepting mouse events
             (panel as? NotchPanel)?.allowKey = false
             panel?.resignKey()
-            panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
+            panel?.ignoresMouseEvents = true
 
             // Day-old completions move to the Markdown archive on the way
             // OUT, never while the panel is open — rows silently vanishing
@@ -727,16 +727,9 @@ class NotchController: ObservableObject {
         // Revoke key status + stop intercepting mouse events
         (panel as? NotchPanel)?.allowKey = false
         panel?.resignKey()
-        panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
+        panel?.ignoresMouseEvents = true
     }
 
-    /// A locked dictation's ✕ and ✓ sit on the closed notch: while they show
-    /// the panel takes clicks — only on the drawn shape (NotchHostingView's
-    /// hitTest), so everything around it still reaches the apps beneath.
-    func setClosedNotchTakesClicks(_ takes: Bool) {
-        guard state != .expanded else { return }
-        panel?.ignoresMouseEvents = !takes
-    }
 
     // MARK: - Right-Click Context Menu
 
@@ -898,6 +891,15 @@ class NotchController: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 if isDown {
+                    // A locked dictation's ✕ / ✓ on the closed notch. Read
+                    // here, from the click that went through to the app
+                    // under it: making the panel take clicks instead ate
+                    // every click in its far larger window — the chat field
+                    // below the notch stopped responding (2026-11-24).
+                    if isLeftDown, PushToTalkDictation.shared.isLocked, self.state != .expanded {
+                        self.handleClick(at: location, inNotchWindow: false)
+                        return
+                    }
                     if isLeftDown { self.armDragCatcher() }
                     // Global monitor = the click landed in ANOTHER app or the
                     // desktop. Even if that window overlaps the card's screen
@@ -1035,7 +1037,7 @@ class NotchController: ObservableObject {
             withAnimation(NotchAnimation.collapse) {
                 state = .idle
             }
-            panel?.ignoresMouseEvents = !PushToTalkDictation.shared.isLocked
+            panel?.ignoresMouseEvents = true
         } else if !inZone && state == .idle {
             hoverTask?.cancel()
         }

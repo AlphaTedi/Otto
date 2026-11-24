@@ -37,6 +37,8 @@ final class PushToTalkDictation: ObservableObject {
     let transcriber = VoiceTranscriber()
 
     private var target: TextTarget?
+    /// The recording being delivered was a locked (double-tap) one.
+    private var wasLocked = false
     /// The recorder starting up: a quick release waits for it.
     private var starting: Task<Bool, Never>?
     private var dismissWork: DispatchWorkItem?
@@ -90,6 +92,7 @@ final class PushToTalkDictation: ObservableObject {
 
     func end() {
         guard case .recording = phase else { return }
+        wasLocked = isLocked
         setLocked(false)
         set(.transcribing)
         Task {
@@ -126,8 +129,11 @@ final class PushToTalkDictation: ObservableObject {
             + "editable=\(target?.isEditable ?? false) unknown=\(target?.isUnknown ?? false) "
             + "front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
         if let target, target.takesPaste, TextTarget.hasPermission {
-            TextTarget.paste(text)
-            set(.idle)
+            // A long, hands-free dictation: also left on the clipboard, and
+            // said so — a paste that found no field must not look like a
+            // dictation that vanished (Marcello, 2026-11-24).
+            TextTarget.paste(text, keep: wasLocked)
+            if wasLocked { show(.notice(L10n.t("dictation.pastedCopied")), for: 2.5) } else { set(.idle) }
         } else {
             show(.ready(text), for: 6)
         }
@@ -169,8 +175,6 @@ final class PushToTalkDictation: ObservableObject {
         guard locked != isLocked else { return }
         withAnimation(Motion.contentHug) { isLocked = locked }
         PushToTalkKey.shared.isLocked = locked
-        // ✕ and ✓ live on the CLOSED notch: it takes clicks while they show.
-        NotchController.shared.setClosedNotchTakesClicks(locked)
         NotchPresence.shared.recompute()
     }
 
