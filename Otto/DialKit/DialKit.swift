@@ -97,6 +97,12 @@ final class DialKit {
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                     try? PushToTalkKey.shared.trace.joined(separator: "\n")
                         .write(toFile: "/tmp/otto-ptt-log.txt", atomically: true, encoding: .utf8)
+                } else if command == "call-status" {
+                    let call = CallDetector.activeCall()
+                    let line = "ai=\(AIExperiment.isOn) recording=\(MeetingRecorder.shared.isRecording) "
+                        + "active=\(call.map { "\($0.appName) \($0.bundleID)" } ?? "-") "
+                        + "offer=\(MeetingRecorder.shared.offer?.appName ?? "-") " + CallDetector.shared.debugState + "\n"
+                    try? line.write(toFile: "/tmp/otto-call.txt", atomically: true, encoding: .utf8)
                 } else if command == "ptt-doubletap" {
                     PushToTalkKey.shared.simulateDoubleTap()
                 } else if command.hasPrefix("ptt-text ") {
