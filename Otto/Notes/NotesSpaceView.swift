@@ -1175,7 +1175,7 @@ private struct NoteDetailView: View {
                 // to-dos are in its summary; Previous and Link are gone
                 // (Marcello, 2026-11-26).
                 if !usesDock { MeetingContextControls(note: note) }
-                MeetingAIBlock(note: note)
+                if usesDock { MeetingAIScroll(note: note) } else { MeetingAIBlock(note: note) }
             }
             if vault.mirrorError {
                 Text(L10n.t("meeting.mirrorFailed")).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary).padding(.horizontal, 22)

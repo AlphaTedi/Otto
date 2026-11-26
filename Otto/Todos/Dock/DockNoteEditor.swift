@@ -20,7 +20,9 @@ struct DockNoteHeader: View {
     @ObservedObject private var store = NotesStore.shared
 
     var body: some View {
-        HStack(alignment: .top, spacing: DSSpace.l) {
+        // On the title's first baseline: the button sits level with the
+        // title, not under it (2026-11-26).
+        HStack(alignment: .firstTextBaseline, spacing: DSSpace.l) {
             VStack(alignment: .leading, spacing: 6) {
                 TextField("", text: $title, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -49,7 +51,6 @@ struct DockNoteHeader: View {
             // A meeting's one action, at the top right (Marcello, 2026-11-26).
             if note.meetingContext != nil {
                 MeetingRecordButton(note: note)
-                    .padding(.top, DSSpace.xs)
             }
         }
         .padding(.horizontal, NotchContainerMetrics.contentInFrame)

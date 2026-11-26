@@ -17,19 +17,26 @@ struct MeetingRecordButton: View {
     var body: some View {
         if MeetingRecorder.isAvailable {
             let recording = recorder.noteID == note.id
-            let label = L10n.t(recording ? "meeting.stopRecording" : "meeting.record")
+            // Two buttons that look nothing alike (Marcello, 2026-11-26: the
+            // same outline with a dot read the same either way): Record is
+            // quiet, a red dot on an outline; Stop is red itself, with a stop
+            // square — the one thing to find while it runs.
             Button {
                 MeetingRecorder.record(note)
             } label: {
                 HStack(spacing: DSSpace.s) {
-                    DSRecordingDot(size: DSSpace.m, breathes: recording)
-                    Text(label).lineLimit(1)
+                    if recording {
+                        OttoIcon("stop.fill", pointSize: 9)
+                    } else {
+                        DSRecordingDot(size: DSSpace.m)
+                    }
+                    Text(L10n.t(recording ? "meeting.stop" : "meeting.record")).lineLimit(1)
                 }
             }
-            .buttonStyle(DSButtonStyle(variant: .outline, size: .sm))
+            .buttonStyle(DSButtonStyle(variant: recording ? .destructive : .outline, size: .sm))
             .fixedSize()
             .disabled(recorder.isRecording && !recording)
-            .ottoTooltip(label, shortcut: "R")
+            .ottoTooltip(L10n.t(recording ? "meeting.stopRecording" : "meeting.record"), shortcut: "R")
         }
     }
 }
@@ -69,7 +76,9 @@ struct MeetingAIBlock: View {
         let hasContent = recording || note.digest != nil || note.transcript != nil
             || (recorder.isSummarizing && isLast) || (recorder.error != nil && isLast) || !tasks.isEmpty
         if hasContent {
-            VStack(alignment: .leading, spacing: DSSpace.xxl) {
+            // A section's gap between blocks, so each reads as its own part
+            // of the note (2026-11-26: they sat on one another).
+            VStack(alignment: .leading, spacing: DSSpace.section) {
                 if recording { recordingLines }
                 if recorder.isSummarizing, isLast {
                     HStack(spacing: DSSpace.m) {
@@ -93,23 +102,31 @@ struct MeetingAIBlock: View {
             .padding(.leading, usesDock ? NotchContainerMetrics.contentInFrame
                                         : (notchLayout == .container ? 22 : SpaceChrome.textColumn)) // ds-allow: MeetingContextControls' column
             .padding(.trailing, usesDock ? NotchContainerMetrics.contentInFrame : 22) // ds-allow: MeetingContextControls' column
-            .padding(.top, DSSpace.m)
-            .padding(.bottom, DSSpace.l)
+            .padding(.top, DSSpace.xxl)
+            .padding(.bottom, DSSpace.xxl)
         }
     }
 
     /// "● 12:39 Recording", and under it what has been heard so far, grey
     /// because it is not final.
     private var recordingLines: some View {
-        VStack(alignment: .leading, spacing: DSSpace.s) {
+        VStack(alignment: .leading, spacing: DSSpace.m) {
             HStack(spacing: DSSpace.m) {
                 DSRecordingDot(breathes: true)
                 if let started = recorder.startedAt {
                     Text(started, style: .timer).monospacedDigit().foregroundStyle(palette.textPrimary)
                 }
                 Text(L10n.t("meeting.recording"))
+                Spacer(minLength: DSSpace.m)
+                // Short, on the right; the reason in its tooltip.
                 if !recorder.hearsOthers {
-                    Text("· " + L10n.t("meeting.micOnly")).foregroundStyle(palette.textTertiary).lineLimit(1)
+                    HStack(spacing: DSSpace.xs) {
+                        OttoIcon("mic", pointSize: 10)
+                        Text(L10n.t("meeting.micOnly.short")).lineLimit(1)
+                    }
+                    .font(DSType.stamp)
+                    .foregroundStyle(palette.textTertiary)
+                    .ottoTooltip(L10n.t("meeting.micOnly"))
                 }
             }
             .font(DSType.noteSubheading)
@@ -126,7 +143,7 @@ struct MeetingAIBlock: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: DSSpace.m) {
+        VStack(alignment: .leading, spacing: DSSpace.l) {
             HStack(spacing: DSSpace.s) {
                 OttoIcon("sparkles", pointSize: 13)
                     .foregroundStyle(palette.textSecondary)
@@ -139,7 +156,7 @@ struct MeetingAIBlock: View {
                     blockView(block)
                 }
             }
-            if !tasks.isEmpty { taskList(heading: DSType.noteSubheading).padding(.top, DSSpace.s) }
+            if !tasks.isEmpty { taskList(heading: DSType.noteSubheading).padding(.top, DSSpace.m) }
         }
         .textSelection(.enabled)
     }
@@ -147,7 +164,7 @@ struct MeetingAIBlock: View {
     /// The meeting's to-dos: a sub-heading inside the summary, a heading of
     /// their own when there is no summary.
     private func taskList(heading: Font) -> some View {
-        VStack(alignment: .leading, spacing: DSSpace.m) {
+        VStack(alignment: .leading, spacing: DSSpace.l) {
             Text(L10n.t("meeting.todos"))
                 .font(heading)
                 .foregroundStyle(palette.textPrimary)
@@ -161,7 +178,7 @@ struct MeetingAIBlock: View {
             Text(text)
                 .font(DSType.noteSubheading)
                 .foregroundStyle(palette.textPrimary)
-                .padding(.top, DSSpace.s)
+                .padding(.top, DSSpace.m)
         case .bullet(let text):
             HStack(alignment: .firstTextBaseline, spacing: DSSpace.m) {
                 Circle().fill(palette.textTertiary).frame(width: DSSpace.xs, height: DSSpace.xs)
@@ -184,9 +201,10 @@ struct MeetingAIBlock: View {
 
     private func taskRow(_ task: TodoItem) -> some View {
         let tint = todos.collection(id: task.collectionID)?.spaceTint.base.color ?? palette.textSecondary
-        return HStack(alignment: .firstTextBaseline, spacing: DSSpace.m) {
+        // The list's own checkbox, at the list's size (2026-11-26).
+        return HStack(alignment: .center, spacing: DSSpace.l) {
             Button { todos.toggleComplete(task.id) } label: {
-                DSCheckbox(size: .step, isChecked: task.isCompleted, tint: tint)
+                DSCheckbox(size: .row, isChecked: task.isCompleted, tint: tint)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.t("todo.sc.toggleComplete"))
@@ -232,6 +250,41 @@ struct MeetingAIBlock: View {
             }
         }
     }
+}
+
+/// The dock's panel has a fixed height: the summary hugs its content up to a
+/// budget, then scrolls, so it never runs under the bar or pushes the note's
+/// own text out of view (2026-11-26).
+struct MeetingAIScroll: View {
+    let note: QuickNote
+    @State private var natural: CGFloat = 0
+
+    /// Leaves the note's text a few lines under it in the dock's panel.
+    private static let budget: CGFloat = 260 // ds-allow: the dock panel's room for the summary
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            MeetingAIBlock(note: note)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: MeetingAIHeight.self, value: proxy.size.height)
+                })
+        }
+        .frame(height: min(natural, Self.budget))
+        .onPreferenceChange(MeetingAIHeight.self) { natural = $0 }
+        .mask(
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(natural > Self.budget ? 0 : 1)], // ds-allow: a mask, alpha only
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: DSSpace.xxl)
+            }
+        )
+    }
+}
+
+private struct MeetingAIHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// The digest's markdown, as blocks: a line that is all bold ("**Decisions**")
