@@ -163,7 +163,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .recordingMicOnly: return "Recording, microphone only"
         case .transcribingClosed: return "Transcribing, notch closed"
         case .summarizing: return "Writing the summary…"
-        case .finished: return "Finished: summary, to-dos, transcript"
+        case .finished: return "Finished: summary with its to-dos, transcript"
         case .summaryFailed: return "Summary failed"
         case .settings: return "Settings › AI"
         case .updateAvailable: return "Update available: Dismiss / Update"
@@ -320,7 +320,10 @@ enum DialStager {
                 NotesStore.shared.appendTranscript(sampleTranscript, to: note, startedAt: Date().addingTimeInterval(-1800))
             }
             NotesStore.shared.prependDigest(sampleDigest, to: note)
-            AIProposals.shared.stage(.ready, items: sampleDigest.actions, meetingNote: note)
+            // The to-dos go straight into the note's summary (2026-11-26);
+            // the demo's earlier ones go first, so staging again files them once.
+            for item in TodoStore.shared.items where item.meetingNoteID == note { TodoStore.shared.delete(item.id) }
+            AIProposals.shared.adopt(sampleDigest.actions, meetingNote: note)
         case .summaryFailed:
             guard let note = openDemoMeeting(fresh: true) else { return }
             MeetingRecorder.shared.stage(recording: nil, error: String(format: L10n.t("ai.failed"), "Claude Code"))

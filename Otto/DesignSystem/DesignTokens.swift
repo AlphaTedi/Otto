@@ -442,7 +442,7 @@ enum DSType {
     /// A space's title in its header bar ("Notes", a section name).
     static let pageTitle: Font = .system(size: 18, weight: .medium)
     /// An open note's title, set like a document's.
-    static let editorTitle: Font = DSType.editorTitle
+    static let editorTitle: Font = .system(size: 24, weight: .bold)
 
     // Rows
     static var rowTitleSizePanels: CGFloat { DSTweak.v("type.rowTitleSizePanels", 14) }
@@ -458,11 +458,18 @@ enum DSType {
     // Running text
     static var body: Font { .system(size: DSTweak.v("type.body", 13)) }
     /// A checklist step, a note preview line.
-    static let step: Font = DSType.step
+    static let step: Font = .system(size: 13.5)
     /// Meta lines under a title: dates, counts, "3 more steps".
-    static let meta: Font = DSType.meta
+    static let meta: Font = .system(size: 12.5)
     /// "Completed · 2" — a quiet header inside a list.
     static let quiet: Font = .system(size: 12.5, weight: .semibold)
+
+    // Inside a note: the editor's own scale (NoteType — h2 16, body 14), so
+    // a meeting's summary reads as part of the document, with a hierarchy
+    // (Marcello, 2026-11-26: "Summary", "Decisions" and the text were one size).
+    static let noteHeading: Font = .system(size: 16, weight: .semibold)
+    static let noteSubheading: Font = .system(size: 14, weight: .semibold)
+    static let noteText: Font = .system(size: 14)
 
     // Controls
     /// Pills and tabs.

@@ -50,6 +50,17 @@ struct MeetingNoteContext: Codable, Equatable {
         lastObservedAt = Date()
         platform = meeting.platform
     }
+    /// "Monday, Nov 9 · 19:41–20:41": the day once, then the time — under a
+    /// meeting note's title (Marcello, 2026-11-26: the date was said twice).
+    var dayAndTime: String {
+        let f = DateFormatter()
+        f.locale = L10n.locale; f.timeZone = TimeZone(identifier: timeZoneID)
+        f.setLocalizedDateFormatFromTemplate("EEEE MMM d")
+        let day = f.string(from: start)
+        f.setLocalizedDateFormatFromTemplate("HH:mm")
+        return day + " · " + f.string(from: start) + "–" + f.string(from: end)
+    }
+
     var dateLabel: String {
         let f = DateFormatter()
         f.locale = L10n.locale; f.timeZone = TimeZone(identifier: timeZoneID)

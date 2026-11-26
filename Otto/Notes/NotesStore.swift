@@ -564,8 +564,18 @@ final class NotesStore: ObservableObject {
             open(previous)
             return
         }
+        let closing = openNote
         withAnimation(Motion.swap) { openNoteID = nil }
-        if let mode = meetingReturnMode {
+        // In the dock a meeting note belongs to Voice › Meetings: the old
+        // meeting-search list is not a place any more (Marcello, 2026-11-26),
+        // so a meeting closed without a recorded way back goes there.
+        if DockExperiment.isOn, closing?.meetingContext != nil,
+           meetingReturnMode == nil || meetingReturnMode == .calendar || meetingReturnMode == .voice {
+            meetingReturnMode = nil
+            meetingReturnCollection = nil
+            VoiceSpace.shared.tab = .meetings
+            TodoStore.shared.setMode(.voice)
+        } else if let mode = meetingReturnMode {
             meetingReturnMode = nil
             if let collection = meetingReturnCollection { TodoStore.shared.activeCollectionID = collection }
             meetingReturnCollection = nil

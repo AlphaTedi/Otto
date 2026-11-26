@@ -7,8 +7,9 @@ import SwiftUI
 // lines heard; afterwards the AI's summary, the action items as proposals
 // (⏎ adds them as this meeting's tasks), and the transcript, folded.
 
-/// "Record" / "Stop", beside Previous and Link, in their type. R does the
-/// same from the controls (⌃⇥ to reach them).
+/// "Record" / "Stop", at the top right of a meeting note, beside its title
+/// (Marcello, 2026-11-26: one clear button, not a row of links). R does the
+/// same whenever the caret is not in the text.
 struct MeetingRecordButton: View {
     let note: QuickNote
     @ObservedObject private var recorder = MeetingRecorder.shared
@@ -20,11 +21,13 @@ struct MeetingRecordButton: View {
             Button {
                 MeetingRecorder.record(note)
             } label: {
-                HStack(spacing: DSSpace.xs) {
-                    DSRecordingDot(size: DSSpace.s, breathes: recording)
-                    Text(label)
+                HStack(spacing: DSSpace.s) {
+                    DSRecordingDot(size: DSSpace.m, breathes: recording)
+                    Text(label).lineLimit(1)
                 }
             }
+            .buttonStyle(DSButtonStyle(variant: .outline, size: .sm))
+            .fixedSize()
             .disabled(recorder.isRecording && !recording)
             .ottoTooltip(label, shortcut: "R")
         }
@@ -42,25 +45,32 @@ extension MeetingRecorder {
     }
 }
 
+/// What the notetaker adds to a meeting note, set as part of the document
+/// (Marcello, 2026-11-26): while recording, "● 12:39 Recording" and the
+/// words so far in grey, not in a card; afterwards the summary with a real
+/// hierarchy — "Summary" a heading, "Decisions" and "To-dos" sub-headings,
+/// the to-dos themselves (already added, tick them off here) — then the
+/// transcript, folded.
 struct MeetingAIBlock: View {
     let note: QuickNote
     @ObservedObject private var recorder = MeetingRecorder.shared
     @ObservedObject private var connection = AIConnection.shared
-    @ObservedObject private var proposals = AIProposals.shared
+    @ObservedObject private var todos = TodoStore.shared
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @Environment(\.dsPalette) private var palette
     @State private var showsTranscript = false
 
     private var isLast: Bool { recorder.lastNoteID == note.id }
+    private var tasks: [TodoItem] { todos.items.filter { $0.meetingNoteID == note.id } }
+    private var usesDock: Bool { DockExperiment.isOn(layout: notchLayout, flag: false) }
 
     var body: some View {
         let recording = recorder.noteID == note.id
         let hasContent = recording || note.digest != nil || note.transcript != nil
-            || (recorder.isSummarizing && isLast) || proposals.meetingNoteID == note.id
-            || (recorder.error != nil && isLast)
+            || (recorder.isSummarizing && isLast) || (recorder.error != nil && isLast) || !tasks.isEmpty
         if hasContent {
-            VStack(alignment: .leading, spacing: DSSpace.l) {
-                if recording { recordingCard }
+            VStack(alignment: .leading, spacing: DSSpace.xxl) {
+                if recording { recordingLines }
                 if recorder.isSummarizing, isLast {
                     HStack(spacing: DSSpace.m) {
                         ProgressView().controlSize(.small)
@@ -73,22 +83,24 @@ struct MeetingAIBlock: View {
                 if let error = recorder.error, isLast {
                     Text(error).font(DSType.meta).foregroundStyle(palette.textSecondary)
                 }
-                if let digest = note.digest { digestView(digest) }
-                AIProposalsCard(meetingNote: note.id)
+                if note.digest != nil { summary } else if !tasks.isEmpty { taskList(heading: DSType.noteHeading) }
                 // Transcribed, but no AI to sum it up: say what it would add.
                 if note.transcript != nil, note.digest == nil, !recording {
                     AIInvite(id: "meeting", text: L10n.t("ai.invite.meeting"))
                 }
                 if let transcript = note.transcript, !recording { transcriptView(transcript) }
             }
-            // The meeting controls' own column, so the block lines up under them.
-            .padding(.leading, notchLayout == .container ? 22 : SpaceChrome.textColumn) // ds-allow: MeetingContextControls' column
-            .padding(.trailing, 22) // ds-allow: MeetingContextControls' column
+            .padding(.leading, usesDock ? NotchContainerMetrics.contentInFrame
+                                        : (notchLayout == .container ? 22 : SpaceChrome.textColumn)) // ds-allow: MeetingContextControls' column
+            .padding(.trailing, usesDock ? NotchContainerMetrics.contentInFrame : 22) // ds-allow: MeetingContextControls' column
             .padding(.top, DSSpace.m)
+            .padding(.bottom, DSSpace.l)
         }
     }
 
-    private var recordingCard: some View {
+    /// "● 12:39 Recording", and under it what has been heard so far, grey
+    /// because it is not final.
+    private var recordingLines: some View {
         VStack(alignment: .leading, spacing: DSSpace.s) {
             HStack(spacing: DSSpace.m) {
                 DSRecordingDot(breathes: true)
@@ -96,52 +108,115 @@ struct MeetingAIBlock: View {
                     Text(started, style: .timer).monospacedDigit().foregroundStyle(palette.textPrimary)
                 }
                 Text(L10n.t("meeting.recording"))
-                Spacer(minLength: DSSpace.m)
                 if !recorder.hearsOthers {
-                    Text(L10n.t("meeting.micOnly")).foregroundStyle(palette.textTertiary).lineLimit(1)
+                    Text("· " + L10n.t("meeting.micOnly")).foregroundStyle(palette.textTertiary).lineLimit(1)
                 }
-                KeyBadge(text: "R", style: .hint)
             }
-            .font(DSType.meta)
+            .font(DSType.noteSubheading)
             .foregroundStyle(palette.textSecondary)
             if !recorder.liveText.isEmpty {
                 Text(recorder.liveText)
-                    .font(DSType.step)
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(3)
+                    .font(DSType.noteText)
+                    .foregroundStyle(palette.textTertiary)
+                    .lineSpacing(DSSpace.xxs)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(DSSpace.l)
-        .dsRowBackground(hover: false, focused: false, expanded: true)
     }
 
-    private func digestView(_ digest: String) -> some View {
-        VStack(alignment: .leading, spacing: DSSpace.xs) {
-            HStack(spacing: DSSpace.xs) {
-                OttoIcon("sparkles", pointSize: 11)
-                DSSectionLabel(text: L10n.t("meeting.summary"), style: .quiet)
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: DSSpace.m) {
+            HStack(spacing: DSSpace.s) {
+                OttoIcon("sparkles", pointSize: 13)
+                    .foregroundStyle(palette.textSecondary)
+                Text(L10n.t("meeting.summary"))
+                    .font(DSType.noteHeading)
+                    .foregroundStyle(palette.textPrimary)
             }
-            .foregroundStyle(palette.textSecondary)
-            Text((try? AttributedString(markdown: digest, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                 ?? AttributedString(digest))
-                .font(DSType.body)
+            if let digest = note.digest {
+                ForEach(Array(DigestBlock.parse(digest).enumerated()), id: \.offset) { _, block in
+                    blockView(block)
+                }
+            }
+            if !tasks.isEmpty { taskList(heading: DSType.noteSubheading).padding(.top, DSSpace.s) }
+        }
+        .textSelection(.enabled)
+    }
+
+    /// The meeting's to-dos: a sub-heading inside the summary, a heading of
+    /// their own when there is no summary.
+    private func taskList(heading: Font) -> some View {
+        VStack(alignment: .leading, spacing: DSSpace.m) {
+            Text(L10n.t("meeting.todos"))
+                .font(heading)
                 .foregroundStyle(palette.textPrimary)
-                .textSelection(.enabled)
+            ForEach(tasks) { task in taskRow(task) }
+        }
+    }
+
+    @ViewBuilder private func blockView(_ block: DigestBlock) -> some View {
+        switch block {
+        case .heading(let text):
+            Text(text)
+                .font(DSType.noteSubheading)
+                .foregroundStyle(palette.textPrimary)
+                .padding(.top, DSSpace.s)
+        case .bullet(let text):
+            HStack(alignment: .firstTextBaseline, spacing: DSSpace.m) {
+                Circle().fill(palette.textTertiary).frame(width: DSSpace.xs, height: DSSpace.xs)
+                    .alignmentGuide(.firstTextBaseline) { d in d.height + DSSpace.xs }
+                inline(text)
+            }
+        case .paragraph(let text):
+            inline(text)
+        }
+    }
+
+    private func inline(_ text: String) -> some View {
+        Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+             ?? AttributedString(text))
+            .font(DSType.noteText)
+            .foregroundStyle(palette.textPrimary)
+            .lineSpacing(DSSpace.xxs)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func taskRow(_ task: TodoItem) -> some View {
+        let tint = todos.collection(id: task.collectionID)?.spaceTint.base.color ?? palette.textSecondary
+        return HStack(alignment: .firstTextBaseline, spacing: DSSpace.m) {
+            Button { todos.toggleComplete(task.id) } label: {
+                DSCheckbox(size: .step, isChecked: task.isCompleted, tint: tint)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("todo.sc.toggleComplete"))
+            Text(task.title)
+                .font(DSType.noteText)
+                .foregroundStyle(task.isCompleted ? palette.textTertiary : palette.textPrimary)
+                .strikethrough(task.isCompleted)
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DSSpace.m)
+            if let due = task.dueDate {
+                Text(due, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                    .font(DSType.stamp)
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+            }
         }
     }
 
     private func transcriptView(_ transcript: String) -> some View {
-        VStack(alignment: .leading, spacing: DSSpace.s) {
+        VStack(alignment: .leading, spacing: DSSpace.m) {
             Button {
                 withAnimation(Motion.contentHug) { showsTranscript.toggle() }
             } label: {
-                HStack(spacing: DSSpace.xs) {
-                    OttoIcon(showsTranscript ? "chevron.down" : "chevron.right", pointSize: 10)
-                    DSSectionLabel(text: L10n.t("meeting.transcript"), style: .quiet)
+                HStack(spacing: DSSpace.s) {
+                    OttoIcon(showsTranscript ? "chevron.down" : "chevron.right", pointSize: 11)
+                        .foregroundStyle(palette.textSecondary)
+                    Text(L10n.t("meeting.transcript"))
+                        .font(DSType.noteHeading)
+                        .foregroundStyle(palette.textPrimary)
                 }
-                .foregroundStyle(palette.textSecondary)
             }
             .buttonStyle(.plain)
             if showsTranscript {
@@ -149,12 +224,44 @@ struct MeetingAIBlock: View {
                     Text(transcript)
                         .font(DSType.step)
                         .foregroundStyle(palette.textSecondary)
+                        .lineSpacing(DSSpace.xxs)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 180) // ds-allow: a folded transcript's cap, the list still scrolls
             }
         }
+    }
+}
+
+/// The digest's markdown, as blocks: a line that is all bold ("**Decisions**")
+/// or a "#" heading is a sub-heading, "- " a bullet, the rest paragraphs.
+enum DigestBlock: Equatable {
+    case heading(String), bullet(String), paragraph(String)
+
+    static func parse(_ text: String) -> [DigestBlock] {
+        var blocks: [DigestBlock] = []
+        var paragraph: [String] = []
+        func flush() {
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))) }
+            paragraph = []
+        }
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { flush(); continue }
+            if line.hasPrefix("#") {
+                flush(); blocks.append(.heading(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)))
+            } else if line.hasPrefix("**"), line.hasSuffix("**"), line.count > 4,
+                      !line.dropFirst(2).dropLast(2).contains("**") {
+                flush(); blocks.append(.heading(String(line.dropFirst(2).dropLast(2))))
+            } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ") {
+                flush(); blocks.append(.bullet(String(line.dropFirst(2))))
+            } else {
+                paragraph.append(line)
+            }
+        }
+        flush()
+        return blocks
     }
 }
 

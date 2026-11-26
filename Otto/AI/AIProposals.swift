@@ -86,6 +86,24 @@ final class AIProposals: ObservableObject {
         }
     }
 
+    /// A meeting's action items become its to-dos straight away, shown in the
+    /// summary — no proposals to confirm (Marcello, 2026-11-26). Each one can
+    /// be ticked off or deleted like any to-do.
+    func adopt(_ todos: [ProposedTodo], meetingNote id: UUID) {
+        let store = TodoStore.shared
+        let fallback = store.pickerSections().first?.id ?? store.firstUserCollection?.id
+        // Filing them in the background must not move the person's own space.
+        let active = store.activeCollectionID
+        defer { store.activeCollectionID = active }
+        for item in todos.reversed() {
+            guard let target = item.collectionID ?? fallback else { continue }
+            // The day is the to-do's own date, not words in its title.
+            guard let created = store.addMeetingItem(title: item.title, collectionID: target, dueDate: item.dueDate,
+                                                     noteID: id, phrase: item.quote) else { continue }
+            for step in item.steps { store.addChecklistItem(step, to: created.id) }
+        }
+    }
+
     /// Where a proposal with no section of its own goes.
     var fallbackCollectionID: UUID? {
         let store = TodoStore.shared

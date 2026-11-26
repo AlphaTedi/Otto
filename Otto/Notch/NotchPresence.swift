@@ -422,12 +422,10 @@ struct NotchActivityView: View {
         usesBand(state) ? bandOutset * 2 : wingWidth(for: state) * 2
     }
 
-    /// The spinner needs more room than the dot: in 28 it reached under the
-    /// camera housing (2026-11-24). 40, with the spinner held to the outer
-    /// side, as far from the edge as from the top and bottom.
-    static func wingWidth(for state: NotchPresenceState) -> CGFloat {
-        state == .wrappingUp ? DSSize.controlXL : wingWidth
-    }
+    /// Every wing state is the same width: the spinner takes the dot's own
+    /// place, at the dot's scale (Marcello, 2026-11-26 — a wider wing and a
+    /// bigger spinner still reached under the camera housing).
+    static func wingWidth(for state: NotchPresenceState) -> CGFloat { wingWidth }
 
     /// How far the band reaches past the housing on each side: at exactly
     /// its width the hardware's own rounded corners showed as a step above
@@ -452,8 +450,7 @@ struct NotchActivityView: View {
                     .frame(height: Self.bandHeight)
             } else {
                 HStack(spacing: 0) {
-                    leading.frame(width: Self.wingWidth(for: state),
-                                  alignment: state == .wrappingUp ? .leading : .center)
+                    leading.frame(width: Self.wingWidth(for: state))
                     Color.clear.frame(width: notchWidth)
                     trailing.frame(width: Self.wingWidth(for: state))
                 }
@@ -468,7 +465,6 @@ struct NotchActivityView: View {
     @ViewBuilder private var leading: some View {
         if state == .wrappingUp {
             PupilSpinner()
-                .padding(.leading, DSSpace.l)
                 .accessibilityLabel(L10n.t("presence.transcribing"))
         } else {
             DSRecordingDot()
@@ -478,7 +474,9 @@ struct NotchActivityView: View {
     @ViewBuilder private var trailing: some View {
         switch state {
         case .wrappingUp:
-            EmptyView()
+            // Not EmptyView: a frame on it takes no room, the row lost this
+            // wing and the spinner slid 14 pt in, under the housing.
+            Color.clear
         case .dictating:
             DictationLevels()
         default:
@@ -557,10 +555,12 @@ private struct PupilSpinner: View {
     @State private var stage = 0
     @State private var turn = false
 
-    private static let size: CGFloat = DSSpace.xxl - DSSpace.xxs
-    private static let line: CGFloat = 2
-    /// The logo at this height leaves exactly the two pupils' spacing.
-    private static let logoHeight: CGFloat = DSSpace.l
+    /// The recording dot's footprint, a little more for the ring to read.
+    private static let size: CGFloat = DSSpace.xl
+    private static let line: CGFloat = 1.5
+    /// The logo at this height is as wide as the wing allows around the dot's
+    /// place; it leaves exactly the two pupils' spacing.
+    private static let logoHeight: CGFloat = DSSpace.m
     private static var pupilGap: CGFloat { logoHeight * 971 / 473 * (837.043 - 183.8) / 971 }
     private static var pupil: CGFloat { logoHeight * 2 * 57.48 / 473 }
 

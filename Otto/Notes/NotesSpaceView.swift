@@ -1171,7 +1171,10 @@ private struct NoteDetailView: View {
                 contextBar
             }
             if note.meetingContext != nil {
-                MeetingContextControls(note: note)
+                // The dock: Record sits beside the title and the meeting's
+                // to-dos are in its summary; Previous and Link are gone
+                // (Marcello, 2026-11-26).
+                if !usesDock { MeetingContextControls(note: note) }
                 MeetingAIBlock(note: note)
             }
             if vault.mirrorError {
@@ -1222,7 +1225,7 @@ private struct NoteDetailView: View {
                     }
                 )
 
-            if note.meetingContext != nil && editor.pickerTarget == nil { MeetingTasksView(note: note) }
+            if note.meetingContext != nil && editor.pickerTarget == nil && !usesDock { MeetingTasksView(note: note) }
             if let target = editor.pickerTarget {
                 ActionPicker(phrase: target.phrase, dueDate: ActionItemDetector.dueDate(in: target.phrase)) { collectionID in
                     store.createTodo(from: target.phrase, in: collectionID, note: note.id)

@@ -20,27 +20,37 @@ struct DockNoteHeader: View {
     @ObservedObject private var store = NotesStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TextField("", text: $title, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(DSDock.editorTitle)
-                .tracking(-0.4)
-                .foregroundStyle(DSDock.textStrong)
-                .lineLimit(1...3)
-                .focused($titleFocused)
-                .onSubmit { onCommit(); store.focusBody() }
-                .onChange(of: titleFocused) { if !$0 { onCommit() } }
+        HStack(alignment: .top, spacing: DSSpace.l) {
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("", text: $title, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(DSDock.editorTitle)
+                    .tracking(-0.4)
+                    .foregroundStyle(DSDock.textStrong)
+                    .lineLimit(1...3)
+                    .focused($titleFocused)
+                    .onSubmit { onCommit(); store.focusBody() }
+                    .onChange(of: titleFocused) { if !$0 { onCommit() } }
 
-            HStack(spacing: 8) {
-                Text(note.createdAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .foregroundStyle(DSDock.text3)
-                if store.saveError != nil {
-                    Text(L10n.t("meeting.saveFailed"))
-                        .foregroundStyle(DSColor.destructive)
+                HStack(spacing: 8) {
+                    // A meeting: its day and time, once.
+                    Text(note.meetingContext?.dayAndTime
+                         ?? note.createdAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                        .foregroundStyle(DSDock.text3)
+                    if store.saveError != nil {
+                        Text(L10n.t("meeting.saveFailed"))
+                            .foregroundStyle(DSColor.destructive)
+                    }
                 }
+                .font(DSDock.noteDate)
+                .lineLimit(1)
             }
-            .font(DSDock.noteDate)
-            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A meeting's one action, at the top right (Marcello, 2026-11-26).
+            if note.meetingContext != nil {
+                MeetingRecordButton(note: note)
+                    .padding(.top, DSSpace.xs)
+            }
         }
         .padding(.horizontal, NotchContainerMetrics.contentInFrame)
         .padding(.top, 10)

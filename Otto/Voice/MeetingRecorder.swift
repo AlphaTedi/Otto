@@ -205,7 +205,7 @@ final class MeetingRecorder: ObservableObject {
                                                             title: note.meetingContext?.title ?? note.title,
                                                             engine: engine)
             NotesStore.shared.prependDigest(digest, to: id)
-            AIProposals.shared.propose(digest.actions, meetingNote: id)
+            AIProposals.shared.adopt(digest.actions, meetingNote: id)
         } catch {
             if case AIRunner.Failure.notSignedIn = error { AIConnection.shared.markSignedOut(engine) }
             self.error = String(format: L10n.t("ai.failed"), engine.name)
