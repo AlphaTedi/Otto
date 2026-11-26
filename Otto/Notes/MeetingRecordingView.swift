@@ -257,34 +257,30 @@ struct MeetingAIBlock: View {
 /// own text out of view (2026-11-26).
 struct MeetingAIScroll: View {
     let note: QuickNote
-    @State private var natural: CGFloat = 0
 
     /// Leaves the note's text a few lines under it in the dock's panel.
     private static let budget: CGFloat = 260 // ds-allow: the dock panel's room for the summary
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        // The whole block when it fits the budget, else the same block in a
+        // scroll view of the budget's height. No measuring: a measured height
+        // went stale while recording and cut the to-dos off (2026-11-26).
+        ViewThatFits(in: .vertical) {
             MeetingAIBlock(note: note)
-                .background(GeometryReader { proxy in
-                    Color.clear.preference(key: MeetingAIHeight.self, value: proxy.size.height)
-                })
-        }
-        .frame(height: min(natural, Self.budget))
-        .onPreferenceChange(MeetingAIHeight.self) { natural = $0 }
-        .mask(
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .black.opacity(natural > Self.budget ? 0 : 1)], // ds-allow: a mask, alpha only
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: DSSpace.xxl)
+            ScrollView(showsIndicators: false) {
+                MeetingAIBlock(note: note)
             }
-        )
+            .mask(
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: DSSpace.xxl)
+                }
+            )
+        }
+        .frame(maxHeight: Self.budget)
+        .layoutPriority(1)
     }
-}
-
-private struct MeetingAIHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// The digest's markdown, as blocks: a line that is all bold ("**Decisions**")

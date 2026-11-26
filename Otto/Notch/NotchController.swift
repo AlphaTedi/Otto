@@ -1072,10 +1072,13 @@ class NotchController: ObservableObject {
             handleOutsideClick(location)
             return
         }
-        // A locked dictation: the left half of the notch is ✕, the right ✓.
-        if PushToTalkDictation.shared.isLocked, onNotch {
-            if location.x < visibleShapeScreenRect().midX { PushToTalkDictation.shared.cancel() }
-            else { PushToTalkDictation.shared.end() }
+        // A locked dictation: only the ✕ and ✓ keys at the band's two ends
+        // act; a click anywhere else on the notch opens it, and the
+        // dictation carries on in a pill under it (Marcello, 2026-11-26 — a
+        // click to open used to stop it).
+        if PushToTalkDictation.shared.isLocked, onNotch, state != .expanded,
+           let side = lockedKey(at: location) {
+            if side < 0 { PushToTalkDictation.shared.cancel() } else { PushToTalkDictation.shared.end() }
             return
         }
         switch state {
@@ -1168,6 +1171,21 @@ class NotchController: ObservableObject {
     /// The band a locked dictation hangs under the housing (✕ and ✓).
     private var lockedBand: CGFloat {
         PushToTalkDictation.shared.isLocked ? NotchActivityView.bandHeight : 0
+    }
+
+    /// −1 on the locked band's ✕, +1 on its ✓, nil elsewhere: a square the
+    /// band's height at each end of it, a little forgiving.
+    private func lockedKey(at location: NSPoint) -> Int? {
+        let rect = visibleShapeScreenRect()
+        guard let screen = notchScreen else { return nil }
+        let band = NotchActivityView.bandHeight
+        let top = screen.frame.maxY
+        let bandTop = top - notchSize.height
+        guard location.y <= bandTop + 2, location.y >= bandTop - band - 4 else { return nil }
+        let half = notchSize.width / 2 + NotchActivityView.bandOutset
+        if location.x <= rect.midX - half + band { return -1 }
+        if location.x >= rect.midX + half - band { return 1 }
+        return nil
     }
 
     func visibleShapeScreenRect() -> NSRect {

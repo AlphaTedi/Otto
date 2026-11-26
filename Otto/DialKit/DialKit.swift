@@ -125,7 +125,7 @@ enum DialState: String, CaseIterable, Identifiable {
     case micRest, listening, finishing, listeningError, dictationNoAI, sorting, proposals, sortFailed
     case offer, recordingNote, recordingClosed, recordingMicOnly, transcribingClosed, summarizing, finished, summaryFailed
     case settings
-    case pttRecording, pttLocked, pttTranscribing, pttReady, pttNotice, pttSettings
+    case pttRecording, pttLocked, pttLockedOpen, pttTranscribing, pttReady, pttNotice, pttSettings
     case voiceDictations, voiceMeetings, voiceEmpty
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
@@ -139,7 +139,7 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meeting notetaker"
         case .settings:
             return "Connection"
-        case .pttRecording, .pttLocked, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
+        case .pttRecording, .pttLocked, .pttLockedOpen, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
              .voiceDictations, .voiceMeetings, .voiceEmpty:
             return "Dictation"
         case .featureTour, .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
@@ -169,6 +169,7 @@ enum DialState: String, CaseIterable, Identifiable {
         case .updateAvailable: return "Update available: Dismiss / Update"
         case .pttRecording: return "Hold to talk: recording (notch closed)"
         case .pttLocked: return "Double-tap: locked recording, ✕ and ✓"
+        case .pttLockedOpen: return "Locked recording, notch opened: the pill"
         case .pttTranscribing: return "Released: transcribing"
         case .pttReady: return "Nowhere to paste: Copy card"
         case .pttNotice: return "Notice in the band (nothing heard)"
@@ -340,6 +341,10 @@ enum DialStager {
             toBrowsing()
             notch.forceCollapse()
             PushToTalkDictation.shared.stage(.recording(since: Date()), locked: true)
+        case .pttLockedOpen:
+            toBrowsing()
+            PushToTalkDictation.shared.stage(.recording(since: Date()), locked: true)
+            notch.triggerExpand()
         case .pttReady:
             toBrowsing()
             PushToTalkDictation.shared.stage(.ready("Can you move the design review to Thursday afternoon? Friday doesn't work for Anna."))

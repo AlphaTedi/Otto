@@ -241,6 +241,9 @@ private struct ContainerMeetingCard: View {
     /// there when the notch opened).
     @State private var entered = false
 
+    @ObservedObject private var pushToTalk = PushToTalkDictation.shared
+    private var showsMeeting: Bool { recorder.offer == nil && meeting != nil }
+
     /// Same rule as the floating panels: at the root only, never over a page.
     private var meeting: DetectedMeeting? {
         guard store.panelPath.count == 1 else { return nil }
@@ -253,19 +256,24 @@ private struct ContainerMeetingCard: View {
         let shape = RoundedRectangle(cornerRadius: controller.containerBottomRadius, style: .continuous)
         VStack(spacing: 0) {
             Color.clear.frame(height: controller.containerSilhouetteHeight + 12)
-            if recorder.offer == nil, meeting != nil {
-                Group {
-                    // The notetaker offer is drawn inside the notch itself
-                    // (NotchRootView.expandedContent): nothing hangs below it.
-                    if recorder.offer == nil, let meeting {
+            if showsMeeting || pushToTalk.isLocked {
+                VStack(spacing: DSSpace.m) {
+                    // A locked dictation keeps going while the notch is open
+                    // (Marcello, 2026-11-26): its band comes off the notch
+                    // and hangs under it as a pill, ✕ and ✓ still there.
+                    if pushToTalk.isLocked {
+                        LockedDictationPill(width: controller.notchSize.width + NotchActivityView.bandOutset * 2)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                    }
+                    if showsMeeting, let meeting {
                         PanelMeetingCard(meeting: meeting, isNext: true)
+                            .padding(PanelMetrics.blockPadding)
+                            .frame(width: controller.containerBodyWidth, alignment: .leading)
+                            .background(shape.fill(Color.black))
+                            .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1)) // ds-allow: the meeting card, moved as it was
+                            .shadow(color: .black.opacity(0.35), radius: 18, y: 8) // ds-allow: the meeting card, moved as it was
                     }
                 }
-                    .padding(PanelMetrics.blockPadding)
-                    .frame(width: controller.containerBodyWidth, alignment: .leading)
-                    .background(shape.fill(Color.black))
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
                     .background(GeometryReader { card in
                         Color.clear
                             .onAppear { controller.setContainerCardFrame(card.frame(in: .named("notchPanelContent"))) }
@@ -283,7 +291,8 @@ private struct ContainerMeetingCard: View {
         .animation(NotchAnimation.contentHug, value: appState.notchExtraHeight)
         .animation(NotchAnimation.contentHug, value: meeting?.id)
         .animation(NotchAnimation.contentHug, value: recorder.offer)
-        .onChange(of: meeting == nil && recorder.offer == nil) { gone in if gone { controller.setContainerCardFrame(nil) } }
+        .animation(NotchAnimation.contentHug, value: pushToTalk.isLocked)
+        .onChange(of: !showsMeeting && !pushToTalk.isLocked) { gone in if gone { controller.setContainerCardFrame(nil) } }
         .onAppear {
             // A beat after the notch starts growing, so the card reads as
             // coming out of it rather than arriving alongside.

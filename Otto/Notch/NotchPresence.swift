@@ -603,9 +603,31 @@ private struct PupilSpinner: View {
 /// live levels in the middle, ✓ in white on the right. Drawn only — the
 /// clicks are read by NotchController against each half, because the closed
 /// notch never activates and a SwiftUI button there would need two clicks.
-private struct LockedDictationBar: View {
+/// The locked dictation with the notch open: the band, come off the notch,
+/// as a pill under it — the same ✕, levels and ✓, here real buttons (the
+/// open notch takes clicks). Fn still ends it, Esc on Fn's tap cancels.
+struct LockedDictationPill: View {
+    let width: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: NotchActivityView.bandHeight / 2, style: .continuous)
+        LockedDictationBar(outerRadius: NotchActivityView.bandHeight / 2,
+                           onCancel: { PushToTalkDictation.shared.cancel() },
+                           onEnd: { PushToTalkDictation.shared.end() })
+            .frame(width: width, height: NotchActivityView.bandHeight)
+            .background(shape.fill(DSColor.notchSurface))
+            .overlay(shape.strokeBorder(DSColor.onNotchSurface.opacity(0.08), lineWidth: DSSize.hairline))
+            .shadow(color: DSColor.shadowStrong, radius: DSSpace.xl, y: DSSpace.m)
+    }
+}
+
+struct LockedDictationBar: View {
     /// The notch's bottom corner radius.
     let outerRadius: CGFloat
+    /// Set when the keys are real buttons (the pill); the closed notch's
+    /// clicks are read by NotchController instead.
+    var onCancel: (() -> Void)? = nil
+    var onEnd: (() -> Void)? = nil
     @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
 
     /// A keycap-sized key, as on "Add 3 to-dos ⌘ ↩" (Marcello, 2026-11-16).
@@ -618,15 +640,26 @@ private struct LockedDictationBar: View {
 
     var body: some View {
         HStack(spacing: DSSpace.l) {
-            key("xmark", fill: DSColor.onNotchSurface.opacity(0.22), glyph: DSColor.onNotchSurface)
-                .accessibilityLabel(L10n.t("voice.close"))
+            pressable(key("xmark", fill: DSColor.onNotchSurface.opacity(0.22), glyph: DSColor.onNotchSurface),
+                      action: onCancel, tip: L10n.t("voice.close"))
             DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface)
                 .frame(maxWidth: .infinity)
                 .frame(height: DSSpace.xxl)
-            key("checkmark", fill: DSColor.onNotchSurface, glyph: DSColor.notchSurface)
-                .accessibilityLabel(L10n.t("dictation.finish"))
+            pressable(key("checkmark", fill: DSColor.onNotchSurface, glyph: DSColor.notchSurface),
+                      action: onEnd, tip: L10n.t("dictation.finish"))
         }
         .padding(.horizontal, Self.inset)
+    }
+
+    @ViewBuilder
+    private func pressable(_ view: some View, action: (() -> Void)?, tip: String) -> some View {
+        if let action {
+            Button(action: action) { view }
+                .buttonStyle(DSPressStyle())
+                .ottoTooltip(tip)
+        } else {
+            view.accessibilityLabel(tip)
+        }
     }
 
     private func key(_ symbol: String, fill: Color, glyph: Color) -> some View {
