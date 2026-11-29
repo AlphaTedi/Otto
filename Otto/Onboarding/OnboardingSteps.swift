@@ -286,6 +286,9 @@ struct PermissionsStepContent: View {
                     // Dictate anywhere (AI powers only): the held key and the
                     // paste need Input Monitoring and Accessibility.
                     if AIExperiment.isOn {
+                        // Asked here, not mid-sentence the first time
+                        // someone talks (Marcello, 2026-11-30).
+                        MicrophonePermissionRow()
                         DictationPermissionRow()
                     }
                     loginRow(p)
@@ -437,6 +440,39 @@ struct DonePanel: View {
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
         }
+    }
+}
+
+/// Onboarding's row for the microphone (and speech recognition with it):
+/// talking to Otto, dictation, meeting notes. M grants it.
+struct MicrophonePermissionRow: View {
+    @State private var granted = VoicePermission.isGranted
+
+    var body: some View {
+        withPalette { p in
+            OBPermissionRow(icon: .mic, tint: p.amber,
+                            title: L10n.t("ob.perm.mic"),
+                            caption: L10n.t("ob.perm.mic.caption")) {
+                if granted {
+                    OBGrantedPill().transition(.opacity)
+                } else {
+                    OttoButton(title: L10n.t(VoicePermission.isDenied ? "ob.perm.openSettings" : "ob.perm.grant"),
+                               key: .text("M"), size: .small, shortcutDescription: "M") {
+                        Self.grant { granted = $0 }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: granted)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            granted = VoicePermission.isGranted
+        }
+    }
+
+    /// Also the M key (OnboardingWindowController).
+    static func grant(_ done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        Task { @MainActor in done(await VoicePermission.request()) }
     }
 }
 

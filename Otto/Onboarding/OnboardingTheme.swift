@@ -228,7 +228,7 @@ struct OBGlowBackground: View {
 // MARK: Icons — the handoff's 24-pt stroke glyphs
 
 enum OBIcon {
-    case calendar, bolt, power, check, circle
+    case calendar, bolt, power, check, circle, mic
 
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24
@@ -264,6 +264,14 @@ enum OBIcon {
         case .circle:
             path.addEllipse(in: CGRect(x: rect.minX + 4 * s, y: rect.minY + 4 * s,
                                        width: 16 * s, height: 16 * s))
+        case .mic:
+            // A capsule, the cup around it, and the stand.
+            path.addRoundedRect(in: CGRect(x: rect.minX + 9 * s, y: rect.minY + 2 * s, width: 6 * s, height: 12 * s),
+                                cornerSize: CGSize(width: 3 * s, height: 3 * s))
+            path.move(to: p(5, 11))
+            path.addQuadCurve(to: p(19, 11), control: p(12, 22))
+            path.move(to: p(12, 17.5)); path.addLine(to: p(12, 21))
+            path.move(to: p(8.5, 21)); path.addLine(to: p(15.5, 21))
         }
         return path
     }

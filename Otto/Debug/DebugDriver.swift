@@ -426,6 +426,11 @@ enum DebugDriver {
                 let parts = command.split(separator: " ", maxSplits: 2)
                 guard parts.count == 3, Int32(parts[1]) == ProcessInfo.processInfo.processIdentifier else { return }
                 handle("onboarding-snap " + String(parts[2]))
+            } else if command.hasPrefix("tour-page ") {
+                // tour-page <n>: the AI tour open on page n.
+                // tour-page <n> perm: with the permissions step forced in.
+                let args = command.dropFirst(10).split(separator: " ")
+                FeatureTour.shared.debugShow(page: Int(args.first ?? "0") ?? 0, permissions: args.contains("perm"))
             } else if command.hasPrefix("onboarding-snap ") {
                 // onboarding-snap <dir> [step,step…] — PNGs of the real window.
                 let parts = command.dropFirst(16).split(separator: " ")
