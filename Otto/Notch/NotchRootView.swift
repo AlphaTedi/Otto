@@ -25,10 +25,13 @@ struct NotchRootView: View {
     @ObservedObject private var recorder = MeetingRecorder.shared
     @ObservedObject private var tour = FeatureTour.shared
     @ObservedObject private var pushToTalk = PushToTalkDictation.shared
+    @ObservedObject private var calendar = CalendarStore.shared
 
-    /// A compact card holds the open notch (the notetaker offer, or a
-    /// dictation waiting for Copy): narrower, no list, no bar.
-    private var holdsCompactCard: Bool { recorder.offer != nil || pushToTalk.isReady }
+    /// A compact card holds the open notch (the notetaker offer, a dictation
+    /// waiting for Copy, a meeting's alert): narrower, no list, no bar.
+    private var holdsCompactCard: Bool {
+        recorder.offer != nil || pushToTalk.isReady || calendar.holdsAlertCard
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -112,6 +115,20 @@ struct NotchRootView: View {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+        } else if notchLayout == .container, calendar.holdsAlertCard, let meeting = calendar.shownAlert {
+            // A meeting about to start: the notch opens just enough for its
+            // card — Join, and Snooze with the countdown running inside it —
+            // and closes back up with it (Marcello, 2026-11-29).
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+                PanelMeetingCard(meeting: meeting, isNext: true)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.vertical, DSSpace.xl)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .environment(\.colorScheme, .dark)
             .transition(.opacity)
         } else if notchLayout == .container, let text = pushToTalk.readyText {
             // A dictation with nowhere to go: Copy (PushToTalkDictation).
@@ -242,7 +259,8 @@ private struct ContainerMeetingCard: View {
     @State private var entered = false
 
     @ObservedObject private var pushToTalk = PushToTalkDictation.shared
-    private var showsMeeting: Bool { recorder.offer == nil && meeting != nil }
+    @ObservedObject private var alerts = CalendarStore.shared
+    private var showsMeeting: Bool { recorder.offer == nil && !alerts.holdsAlertCard && meeting != nil }
 
     /// Same rule as the floating panels: at the root only, never over a page.
     private var meeting: DetectedMeeting? {

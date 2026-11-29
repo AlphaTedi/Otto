@@ -109,7 +109,8 @@ class AppState: ObservableObject {
         // …except for a call's notetaker offer: the notch grows just enough
         // to hold that one card (Marcello, 2026-11-08).
         let desiredTotal = DockExperiment.isOn
-            ? (MeetingRecorder.shared.offer != nil || PushToTalkDictation.shared.isReady
+            ? (CalendarStore.shared.holdsAlertCard ? NotchContainerMetrics.alertHeight
+                : MeetingRecorder.shared.offer != nil || PushToTalkDictation.shared.isReady
                 ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
             : notchBarHeight + content
         let cappedTotal = min(desiredTotal, Self.expandedBaseHeight + Self.maxExtraHeight)

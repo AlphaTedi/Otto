@@ -254,7 +254,9 @@ enum DSButtonColor {
     static let destructiveHover = pair(NSColor(Color(hex: "#E7000B")).withAlphaComponent(0.20),
                                        NSColor(Color(hex: "#FF6467")).withAlphaComponent(0.30))
     /// The auto-snooze countdown's fill, under an outline button's label.
-    static let progress = pair(NSColor.black.withAlphaComponent(0.08), NSColor.white.withAlphaComponent(0.10))
+    /// The auto-snooze clock filling Snooze: strong enough to read as time
+    /// running out (2026-11-29: at 10 % it did not show on the black notch).
+    static let progress = pair(NSColor.black.withAlphaComponent(0.14), NSColor.white.withAlphaComponent(0.24))
 }
 
 // MARK: - Spacing

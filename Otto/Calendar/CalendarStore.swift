@@ -36,6 +36,11 @@ final class CalendarStore: ObservableObject {
     /// of the collapse, the card just fades with the notch and nothing else is
     /// ever built.
     @Published private(set) var alertLeaving = false
+    /// The meeting the alert card shows: the live alert, or the one leaving
+    /// with the notch as it closes, so the card goes back up with it.
+    @Published private(set) var shownAlert: DetectedMeeting?
+    /// The notch holds the alert card alone (the dock): no list, no bar.
+    var holdsAlertCard: Bool { activeAlert != nil || (alertLeaving && shownAlert != nil) }
     /// Seconds still to run on the alert's own countdown, and whether it is
     /// running. The Snooze button draws its fill from these; it does not own
     /// them.
@@ -155,6 +160,7 @@ final class CalendarStore: ObservableObject {
         lastError = nil
         alertLeavingTask?.cancel()
         alertLeaving = false
+        shownAlert = nil
         withAnimation(NotchAnimation.contentHug) {
             activeAlert = nil
             ambientMeeting = nil
@@ -311,6 +317,7 @@ final class CalendarStore: ObservableObject {
         // inherit its "leaving" flag and hide the to-do panel for no reason.
         alertLeavingTask?.cancel()
         alertLeaving = false
+        shownAlert = meeting
         withAnimation(NotchAnimation.contentHug) { activeAlert = meeting }
         // CA-6: the SAME expand path every other panel-open uses, so the
         // self-triggered open feels identical to a clicked one.
@@ -476,13 +483,14 @@ final class CalendarStore: ObservableObject {
         alertLeavingTask?.cancel()
         alertLeaving = whileCollapsing
         withAnimation(NotchAnimation.contentHug) { activeAlert = nil }
-        guard whileCollapsing else { return }
+        guard whileCollapsing else { shownAlert = nil; return }
         // Long enough to cover the close, short enough that a panel reopened
         // straight afterwards is a normal to-do panel again.
         alertLeavingTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 600_000_000)
             guard !Task.isCancelled else { return }
             self?.alertLeaving = false
+            self?.shownAlert = nil
         }
     }
 

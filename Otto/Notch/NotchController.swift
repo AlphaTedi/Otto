@@ -1561,7 +1561,11 @@ class NotchController: ObservableObject {
     ///   hold the meeting card in place until it has.
     @discardableResult
     func dismissMeetingAlert() -> Bool {
-        guard state == .expanded, !TodoStore.shared.isPanelPinnedOpen else { return false }
+        // The dock's alert notch holds the card alone — nothing in it to be
+        // busy with, so Snooze always closes it. A stale caret in the draft
+        // row (pinned) was vetoing the close: Snooze did nothing (2026-11-29).
+        guard state == .expanded,
+              DockExperiment.isOn || !TodoStore.shared.isPanelPinnedOpen else { return false }
         // force: the alert pins the panel open against a stray mouse-out (see
         // isUserEngaged), and that same pin was vetoing the collapse the
         // alert itself asked for — so Snooze worked or did nothing depending
