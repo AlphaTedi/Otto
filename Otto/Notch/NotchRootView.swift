@@ -120,11 +120,13 @@ struct NotchRootView: View {
             // A meeting about to start: the notch opens just enough for its
             // card — Join, and Snooze with the countdown running inside it —
             // and closes back up with it (Marcello, 2026-11-29).
+            // Right under the housing, no notch-zone band above it: that strip
+            // was empty black the card never used (Marcello, 2026-11-29).
             VStack(spacing: 0) {
-                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
                 PanelMeetingCard(meeting: meeting, isNext: true)
                     .padding(.horizontal, NotchContainerMetrics.contentInFrame)
-                    .padding(.vertical, DSSpace.xl)
+                    .padding(.top, DSSpace.xs)
+                    .padding(.bottom, DSSpace.xl)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
