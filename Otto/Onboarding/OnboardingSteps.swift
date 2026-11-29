@@ -73,8 +73,12 @@ func onboardingGlows(_ model: OnboardingModel) -> [OBGlow] {
         return [OBGlow(hue: .violet, x: 0.50, y: 0.50, rx: 380, ry: 300, alpha: 0.45),
                 OBGlow(hue: .amber, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.20)]
     case .ai:
-        return [OBGlow(hue: .pink, x: 0.50, y: 0.30, rx: 440, ry: 320, alpha: 0.45),
-                OBGlow(hue: .violet, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.25)]
+        // Green once connected, as the shortcut step's success does.
+        return AIConnectFlow.shared.stage == .connected
+            ? [OBGlow(hue: .green, x: 0.50, y: 0.45, rx: 460, ry: 320, alpha: 0.50),
+               OBGlow(hue: .teal, x: 0.50, y: 1.15, rx: 420, ry: 220, alpha: 0.25)]
+            : [OBGlow(hue: .pink, x: 0.50, y: 0.30, rx: 440, ry: 320, alpha: 0.45),
+               OBGlow(hue: .violet, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.25)]
     case .done:
         return [OBGlow(hue: .violet, x: 0.50, y: 0.60, rx: 420, ry: 340, alpha: 0.60),
                 OBGlow(hue: .pink, x: 0.35, y: 1.10, rx: 300, ry: 220, alpha: 0.30),

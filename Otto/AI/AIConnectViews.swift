@@ -127,6 +127,16 @@ struct AIConnectStage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The same wash as the carousel's other scenes; it turns green when
+        // connected, as the onboarding's shortcut step does on success
+        // (Marcello, 2026-11-29: the flat grey read as sad).
+        .background {
+            ZStack {
+                wash(DSColor.CategoryPalette.purple)
+                wash(DSColor.live).opacity(flow.stage == .connected ? 1 : 0)
+            }
+            .animation(Motion.morph, value: flow.stage)
+        }
         .animation(Motion.appear, value: connection.engines)
         .onAppear { connection.refreshIfStale() }
         // Installed something meanwhile? The pick follows what is there.
@@ -134,6 +144,11 @@ struct AIConnectStage: View {
             connection.refresh()
         }
         .onChange(of: connection.engines) { _ in flow.repick() }
+    }
+
+    private func wash(_ color: Color) -> some View {
+        LinearGradient(colors: [color.opacity(0.2), .clear], // ds-allow: the scenes' wash strength
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     @ViewBuilder
