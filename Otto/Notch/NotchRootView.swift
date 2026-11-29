@@ -419,5 +419,8 @@ private struct FeatureTourView: View {
                 .padding(.bottom, NotchContainerMetrics.barInset - NotchContainerMetrics.frameFootGap)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Its keys (← → ⏎ Esc, 1/2 on the last step): the list, which hosts
+        // the key router, is not mounted while the tour holds the notch.
+        .background(TodoBrowsingKeyHandler())
     }
 }

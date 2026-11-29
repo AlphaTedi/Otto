@@ -478,6 +478,10 @@ class NotchController: ObservableObject {
 
         guard state != .expanded else { return }
 
+        // The first deliberate open after the AI release: the "what's new"
+        // tour, once, for people who used Otto before it.
+        if [.click, .hotkey, .appIcon, .intent].contains(trigger) { FeatureTour.shared.takeOverOpenIfDue() }
+
         // Opened without pointing at a notch (a hotkey, the Dock, ⌘⇥): on
         // the display you are looking at — the one with the pointer.
         if trigger != .hover && trigger != .click && trigger != .drag { followPointer() }

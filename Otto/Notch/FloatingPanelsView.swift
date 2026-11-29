@@ -456,6 +456,7 @@ struct PanelMeetingCard: View {
 // MARK: - The whole detached column
 
 struct FloatingPanelsView: View {
+    @ObservedObject private var tour = FeatureTour.shared
     @ObservedObject private var meetingRecorder = MeetingRecorder.shared
     @ObservedObject private var controller = NotchController.shared
     @ObservedObject private var store = TodoStore.shared
@@ -522,7 +523,21 @@ struct FloatingPanelsView: View {
             // it. It also removes the duplicate: the panel used to draw its
             // own copy of the alert card inside itself, so the same meeting
             // appeared twice, once above the other (Marcello, 2026-08-23).
-            if calendar.activeAlert == nil, !calendar.alertLeaving {
+            if tour.isPresented {
+                // The release's "what's new" in the floating panels too: it
+                // lived only in the notch, so people on panels never saw it.
+                DSFeatureCarousel(steps: tour.steps, index: tour.index,
+                                  skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
+                                  nextTitle: L10n.t("tour.next"), finishTitle: L10n.t("tour.start"),
+                                  onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
+                    .padding(PanelMetrics.blockPadding)
+                    .frame(height: PanelMetrics.todoBlockMaxHeight, alignment: .top)
+                    .panelBlock()
+                    .background(interactiveFrame)
+                    // Its keys (← → ⏎ Esc): the list's router is not mounted.
+                    .background(TodoBrowsingKeyHandler())
+                    .transition(.opacity)
+            } else if calendar.activeAlert == nil, !calendar.alertLeaving {
                 TodoTabView()
                     // FIXED, in the floating panels only.
                     //

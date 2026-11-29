@@ -230,6 +230,9 @@ final class OnboardingModel: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: Keys.completed)
         defaults.set(0, forKey: Keys.lastStep)
+        // The onboarding already showed what the release tour would: a new
+        // user must not get it again on their first open.
+        FeatureTour.shared.markSeen(.aiPowers)
         // Whatever the style step showed is what opens, even if it was never
         // touched (the notch default is not written until then).
         AppState.shared.setNotchLayout(displayMode.layout)

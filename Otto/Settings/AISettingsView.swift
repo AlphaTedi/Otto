@@ -5,14 +5,14 @@ import SwiftUI
 struct AISettingsView: View {
     @ObservedObject private var connection = AIConnection.shared
     @ObservedObject private var account = ChatGPTAccount.shared
-    @AppStorage(AIExperiment.key) private var aiPowers = false
+    @AppStorage(AIExperiment.key) private var aiPowers = true
     @State private var trial: String?
     @State private var trying = false
 
     var body: some View {
         SettingsPage(section: .ai) {
             Section {
-                SettingRow(title: "AI powers (experiment)",
+                SettingRow(title: "AI powers",
                            subtitle: "Sort spoken to-dos into sections and dates, summarise meetings.") {
                     RowSwitch(label: "AI powers", isOn: $aiPowers)
                 }

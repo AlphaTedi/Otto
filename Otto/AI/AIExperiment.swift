@@ -8,18 +8,21 @@ import Foundation
 // Otto never reads, stores or passes a credential: signing in happens in the
 // tool's own login, in Terminal. Plan: docs/AI_PLAN.md.
 //
-// Behind a Debug / Otto Lab switch while it is built.
+// Shipping; Settings › AI can turn it off.
 
 enum AIExperiment {
     static let key = "aiPowers"
 
-    nonisolated static var isAvailable: Bool {
-        #if DEBUG
-        return true
-        #else
-        return AppBuild.isLab
-        #endif
-    }
+    /// Shipping in the AI release (2026-11-29): every build has it.
+    nonisolated static var isAvailable: Bool { true }
 
-    nonisolated static var isOn: Bool { isAvailable && UserDefaults.standard.bool(forKey: key) }
+    /// On unless the person turned it off in Settings › AI. The local parts —
+    /// dictation, talking to Otto, meeting transcripts — work with no AI
+    /// connected; connecting one adds sorting and summaries. Unset (every
+    /// existing and new user) reads as on: it used to default off and only a
+    /// connect turned it on, so dictation never started for anyone who had
+    /// not connected an AI.
+    nonisolated static var isOn: Bool {
+        isAvailable && (UserDefaults.standard.object(forKey: key) as? Bool ?? true)
+    }
 }

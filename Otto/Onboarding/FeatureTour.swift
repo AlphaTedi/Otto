@@ -37,6 +37,32 @@ final class FeatureTour: ObservableObject {
         present(tour)
     }
 
+    /// The release's tour is due: someone who used Otto before this release
+    /// (their onboarding is done) and has not seen it. New users see its
+    /// content in the onboarding, which marks it seen (OnboardingModel.finish).
+    var releaseTourDue: Bool {
+        AIExperiment.isAvailable && !isPresented
+            && UserDefaults.standard.bool(forKey: OnboardingModel.Keys.completed)
+            && !hasSeen(.aiPowers)
+    }
+
+    /// Opening the notch on purpose after the update: it opens on the tour
+    /// instead of the list (NotchController.triggerExpand). Never on hover or
+    /// on a meeting alert — the tour waits for a deliberate open.
+    func takeOverOpenIfDue() {
+        guard releaseTourDue else { return }
+        steps = Tour.aiPowers.steps()
+        index = 0
+        current = .aiPowers
+    }
+
+    /// Marks a tour seen without showing it.
+    func markSeen(_ tour: Tour) {
+        var seen = UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []
+        if !seen.contains(tour.id) { seen.append(tour.id) }
+        UserDefaults.standard.set(seen, forKey: Self.seenKey)
+    }
+
     func present(_ tour: Tour) {
         steps = tour.steps()
         withAnimation(Motion.contentHug) {
@@ -64,9 +90,7 @@ final class FeatureTour: ObservableObject {
     /// Skip, Esc or the end: the tour counts as seen either way.
     func close() {
         guard let tour = current else { return }
-        var seen = UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []
-        if !seen.contains(tour.id) { seen.append(tour.id) }
-        UserDefaults.standard.set(seen, forKey: Self.seenKey)
+        markSeen(tour)
         withAnimation(Motion.contentHug) { current = nil }
     }
 
