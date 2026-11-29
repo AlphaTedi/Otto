@@ -194,7 +194,8 @@ extension FeatureTour.Tour {
                 // for people who update (the onboarding asks new ones).
             ] + (FeatureTour.shared.asksPermissions ? [
                 DSFeatureStep(id: "ai-permissions", title: L10n.t("tour.ai.hear.title"),
-                              body: L10n.t("tour.ai.hear.body")) {
+                              body: String(format: L10n.t("tour.ai.hear.body"),
+                                           AppState.shared.settings.dictationKey.glyph)) {
                     VoicePermissionsStage()
                 },
             ] : []) + [

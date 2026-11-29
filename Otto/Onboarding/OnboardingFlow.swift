@@ -63,10 +63,18 @@ struct OnboardingFlowView: View {
                     // top of the column's 10 of spacing, which is what the
                     // reference HTML (a 10-pt flex gap plus a 48-pt margin)
                     // and its PNGs actually draw.
-                    stepContent
-                        .padding(.top, 48)
+                    if centersContent {
+                        // Its rows centred between the words and the footer:
+                        // pinned 48 under the body they sat down on the
+                        // buttons (Marcello, 2026-11-30).
+                        stepContent
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        stepContent
+                            .padding(.top, 48)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: centersContent ? .infinity : nil, alignment: .topLeading)
                 // The AI step's stages slide like steps of their own.
                 .id(model.step == .ai ? "ai-\(aiFlow.stage)" : "\(model.step)")
                 .transition(.asymmetric(
@@ -74,7 +82,7 @@ struct OnboardingFlowView: View {
                     removal: .opacity
                 ).animation(.easeOut(duration: 0.28)))
             }
-            Spacer(minLength: 0)
+            if !centersContent { Spacer(minLength: 0) }
             footer
         }
         .padding(.top, 46)
@@ -82,6 +90,9 @@ struct OnboardingFlowView: View {
         .padding(.bottom, 26)
         .padding(.leading, 32)
     }
+
+    /// The permissions step: a block of rows, centred in the column.
+    private var centersContent: Bool { model.step == .permissions }
 
     private var slideDirection: CGFloat {
         model.step == .ai && aiFlow.stage != .pick ? (aiFlow.forward ? 1 : -1) : model.direction

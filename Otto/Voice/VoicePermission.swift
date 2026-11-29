@@ -35,6 +35,12 @@ enum VoicePermission {
         return microphone
     }
 
+    /// "Hold fn and speak": the key people press, named where dictation is
+    /// offered (Marcello, 2026-11-30 — "hold a key" never said which).
+    static var holdKeyCaption: String {
+        String(format: L10n.t("ob.perm.dictate.caption"), AppState.shared.settings.dictationKey.glyph)
+    }
+
     static func openSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
             NSWorkspace.shared.open(url)
@@ -55,7 +61,7 @@ struct VoicePermissionsStage: View {
         VStack(spacing: DSSpace.m) {
             row(icon: "mic", title: L10n.t("ob.perm.mic"), caption: L10n.t("ob.perm.mic.caption"),
                 granted: microphone, shortcut: "M") { Self.allowMicrophone() }
-            row(icon: "keyboard", title: L10n.t("dictation.enable"), caption: L10n.t("ob.perm.dictate.caption"),
+            row(icon: "keyboard", title: L10n.t("dictation.enable"), caption: VoicePermission.holdKeyCaption,
                 granted: dictation, shortcut: "D") { Self.allowDictation() }
         }
         .frame(maxWidth: DSSize.controlXL * 9)
