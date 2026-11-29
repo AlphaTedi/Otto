@@ -27,14 +27,6 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Who makes it, for "a free app from …".
-    var vendor: String {
-        switch self {
-        case .claude: return "Anthropic"
-        case .chatgpt, .codex: return "OpenAI"
-        }
-    }
-
     /// Whose plan pays: what the user recognises.
     var plan: String {
         switch self {
@@ -48,21 +40,6 @@ enum AIEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         case .chatgpt: return URL(string: "https://chatgpt.com")!
         case .claude: return URL(string: "https://claude.com/product/claude-code")!
         case .codex:  return URL(string: "https://developers.openai.com/codex/cli")!
-        }
-    }
-
-    /// The vendor's own install line, shown to copy into Terminal as
-    /// Current.app does — Otto never installs anything itself. Codex comes
-    /// from Homebrew where there is one, otherwise from npm.
-    var installCommand: String {
-        switch self {
-        case .chatgpt: return ""
-        case .claude: return "curl -fsSL https://claude.ai/install.sh | bash"
-        case .codex:
-            let fm = FileManager.default
-            let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].contains { fm.isExecutableFile(atPath: $0) }
-            let npm = ["/opt/homebrew/bin/npm", "/usr/local/bin/npm"].contains { fm.isExecutableFile(atPath: $0) }
-            return !brew && npm ? "npm install -g @openai/codex" : "brew install --cask codex"
         }
     }
 

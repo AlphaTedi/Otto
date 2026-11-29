@@ -100,11 +100,12 @@ extension AIConnection {
 }
 
 /// The carousel's last step (FeatureTour): the stage of AIConnectFlow in the
-/// media card — the pick list, the install line or the sign-in, the check.
-/// Its headline, line and footer button come from the flow too.
+/// media card — the pick list, the sign-in, Otto turning into a check. Its
+/// headline, line and footer button come from the flow too.
 struct AIConnectStage: View {
     @ObservedObject private var flow = AIConnectFlow.shared
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var login = CLILogin.shared
     @Environment(\.dsPalette) private var palette
 
     var body: some View {
@@ -116,7 +117,7 @@ struct AIConnectStage: View {
         .padding(DSSpace.xxl)
         // Never a lock: a quiet way out under the stage (Esc does the same).
         .overlay(alignment: .bottom) {
-            if flow.stage != .connected {
+            if flow.stage != .connected, !flow.noneAvailable {
                 PrimaryActionButton(title: L10n.t("tour.notNow"), variant: .ghost, size: .xs) {
                     FeatureTour.shared.close()
                 }
@@ -128,13 +129,18 @@ struct AIConnectStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Motion.appear, value: connection.engines)
         .onAppear { connection.refreshIfStale() }
+        // Installed something meanwhile? The pick follows what is there.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            connection.refresh()
+        }
+        .onChange(of: connection.engines) { _ in flow.repick() }
     }
 
     @ViewBuilder
     private var content: some View {
         switch flow.stage {
         case .pick: pick
-        case .connect: connect
+        case .connect: signIn
         case .connected: connected
         }
     }
@@ -151,12 +157,20 @@ struct AIConnectStage: View {
     private var pick: some View {
         VStack(spacing: DSSpace.m) {
             ForEach(Array(flow.choices.enumerated()), id: \.element) { index, engine in
+                let available = flow.canPick(engine)
                 DSRadioCard(title: engine.displayName, hint: flow.hint(for: engine),
-                            isSelected: flow.picked == engine, shortcut: "\(index + 1)") {
+                            isSelected: available && flow.picked == engine, isEnabled: available,
+                            shortcut: "\(index + 1)") {
                     flow.select(engine)
                 } trailing: {
                     if flow.availability(of: engine) == .signedIn {
                         DockIcon(.check, size: 13).foregroundStyle(DSColor.live)
+                    } else if !available {
+                        // Low profile: where to get it, never an install line.
+                        PrimaryActionButton(title: L10n.t("ai.learnMore"), variant: .ghost, size: .xs) {
+                            flow.openDocs(engine)
+                        }
+                        .fixedSize()
                     }
                 }
             }
@@ -164,47 +178,10 @@ struct AIConnectStage: View {
         .frame(maxWidth: DSSize.controlXL * 9, maxHeight: .infinity)
     }
 
-    // MARK: Connect
+    // MARK: Sign in
 
-    @ViewBuilder
-    private var connect: some View {
-        if flow.availability(of: flow.picked) == .missing { install } else { signIn }
-    }
-
-    private var install: some View {
-        VStack(alignment: .leading, spacing: DSSpace.xl) {
-            HStack(spacing: DSSpace.m) {
-                Text(flow.picked.installCommand)
-                    .font(DSType.code)
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                Spacer(minLength: DSSpace.m)
-                DSCopyButton(copied: flow.copied, size: .xs) { flow.copyInstall() }
-                    .ottoTooltip(L10n.t("ai.install.copy"), shortcut: "C")
-            }
-            .padding(.leading, DSSpace.xl)
-            .padding(.trailing, DSSpace.xs)
-            .padding(.vertical, DSSpace.xs)
-            .background(DSShape.squircle(DSRadius.row).fill(palette.fieldWell))
-            HStack(spacing: DSSpace.xs) {
-                PrimaryActionButton(title: L10n.t("ai.install.terminal"), variant: .outline, size: .xs) {
-                    flow.openTerminal()
-                }
-                .ottoTooltip(L10n.t("ai.install.terminal"), shortcut: "T")
-                .fixedSize()
-                PrimaryActionButton(title: L10n.t("ai.install.docs"), variant: .ghost, size: .xs) {
-                    flow.openDocs()
-                }
-                .fixedSize()
-                Spacer(minLength: 0)
-            }
-            waitingLine(String(format: L10n.t("ai.install.waiting"), flow.picked.name))
-        }
-        // The whole install line, untruncated.
-        .frame(maxWidth: DSSize.controlXL * 10, maxHeight: .infinity)
-    }
+    @State private var code = ""
+    @State private var manual = false
 
     private var signIn: some View {
         VStack(alignment: .leading, spacing: DSSpace.xl) {
@@ -213,9 +190,10 @@ struct AIConnectStage: View {
                     Text(flow.picked.name)
                         .font(DSType.label)
                         .foregroundStyle(palette.textPrimary)
-                    Text(versioned(L10n.t("ai.signIn.ready")))
+                    Text(flow.hint(for: flow.picked))
                         .font(DSType.caption)
                         .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -223,53 +201,56 @@ struct AIConnectStage: View {
             .padding(.vertical, DSSpace.l)
             .background(DSShape.squircle(DSRadius.row).fill(palette.rowFocus))
             if flow.waiting {
-                waitingLine(L10n.t("ai.signIn.waiting"))
-                    .transition(.opacity)
+                HStack(spacing: DSSpace.m) {
+                    ProgressView().controlSize(.mini)
+                    Text(L10n.t("ai.signIn.waiting"))
+                        .font(DSType.caption)
+                        .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+                    Spacer(minLength: DSSpace.m)
+                    if login.url != nil, !manual {
+                        // The browser didn't come up: its page by hand, and
+                        // the code that page shows, pasted back here.
+                        PrimaryActionButton(title: L10n.t("ai.signIn.openPage"), variant: .ghost, size: .xs) {
+                            manual = true
+                            login.openPage()
+                        }
+                        .fixedSize()
+                    }
+                }
+                .transition(.opacity)
+                if manual, login.asksForCode {
+                    TextField(L10n.t("ai.signIn.code"), text: $code)
+                        .textFieldStyle(.plain)
+                        .font(DSType.code)
+                        .foregroundStyle(palette.textPrimary)
+                        .padding(.horizontal, DSSpace.xl)
+                        .padding(.vertical, DSSpace.m)
+                        .background(DSShape.squircle(DSRadius.row).fill(palette.fieldWell))
+                        .onSubmit { login.submit(code: code); code = "" }
+                        .transition(.opacity)
+                }
             }
         }
         .frame(maxWidth: DSSize.controlXL * 9, maxHeight: .infinity)
         .animation(Motion.appear, value: flow.waiting)
-    }
-
-    private func versioned(_ text: String) -> String {
-        guard let version = connection.status(of: flow.picked).version else { return text }
-        return "v\(version) \u{00B7} " + text
-    }
-
-    private func waitingLine(_ text: String) -> some View {
-        HStack(spacing: DSSpace.m) {
-            ProgressView().controlSize(.mini)
-            Text(text)
-                .font(DSType.caption)
-                .foregroundStyle(palette.textTertiary)
-        }
+        .animation(Motion.appear, value: manual)
     }
 
     // MARK: Connected
 
     private var connected: some View {
         VStack(spacing: DSSpace.l) {
-            ZStack {
-                Circle().fill(DSColor.live.opacity(0.16)) // ds-allow: success halo
-                DockIcon(.check, size: 20).foregroundStyle(DSColor.live)
-            }
-            .frame(width: DSSize.controlXL, height: DSSize.controlXL)
-            VStack(spacing: DSSpace.xxs) {
-                Text(flow.picked.displayName)
-                    .font(DSType.label)
-                    .foregroundStyle(palette.textPrimary)
-                Text(account)
-                    .font(DSType.caption)
-                    .foregroundStyle(palette.textTertiary)
-            }
-            Text(L10n.t("ai.done.change"))
+            OttoCheckMorph(color: palette.textPrimary)
+            Text(account)
                 .font(DSType.caption)
                 .foregroundStyle(palette.textTertiary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// "Claude Code · Pro", what the tool says about the plan.
+    /// "Claude Code · Pro": what the tool says about the plan.
     private var account: String {
         let status = connection.status(of: flow.picked)
         return [flow.picked == .chatgpt ? nil : flow.picked.name, status.account].compactMap { $0 }

@@ -138,8 +138,8 @@ enum DialState: String, CaseIterable, Identifiable {
     case voiceDictations, voiceMeetings, voiceEmpty
     case meetingAmbient, meetingAmbientNoLink, meetingCard, meetingAlert, meetingAlertZoom,
          meetingAlertTeams, meetingAlertNoLink, meetingNow, meetingClear
-    case aiTourPickNone, aiTourPickSome, aiTourInstall, aiTourSignIn, aiTourWaiting, aiTourConnected,
-         aiOnboardingPick, aiOnboardingInstall, aiOnboardingSignIn, aiOnboardingConnected
+    case aiTourPickNone, aiTourPickSome, aiTourSignIn, aiTourWaiting, aiTourConnected,
+         aiOnboardingPick, aiOnboardingNone, aiOnboardingSignIn, aiOnboardingConnected
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
@@ -155,8 +155,8 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meetings"
         case .settings:
             return "Connection"
-        case .aiTourPickNone, .aiTourPickSome, .aiTourInstall, .aiTourSignIn, .aiTourWaiting, .aiTourConnected,
-             .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected:
+        case .aiTourPickNone, .aiTourPickSome, .aiTourSignIn, .aiTourWaiting, .aiTourConnected,
+             .aiOnboardingPick, .aiOnboardingNone, .aiOnboardingSignIn, .aiOnboardingConnected:
             return "AI connect"
         case .pttRecording, .pttLocked, .pttLockedOpen, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
              .voiceDictations, .voiceMeetings, .voiceEmpty:
@@ -206,14 +206,13 @@ enum DialState: String, CaseIterable, Identifiable {
         case .voiceMeetings: return "Voice page: Meetings"
         case .voiceEmpty: return "Voice page: no dictations yet"
         case .featureTour: return "Feature carousel (what's new)"
-        case .aiTourPickNone: return "What's new › Pick your AI (none installed)"
+        case .aiTourPickNone: return "What's new › Neither on this Mac"
         case .aiTourPickSome: return "What's new › Pick (Claude installed, ChatGPT signed in)"
-        case .aiTourInstall: return "What's new › Install Claude Code"
         case .aiTourSignIn: return "What's new › Sign in to Claude"
         case .aiTourWaiting: return "What's new › Signing in… (connects in 3 s)"
-        case .aiTourConnected: return "What's new › Claude is connected"
-        case .aiOnboardingPick: return "Onboarding › Pick your AI (none installed)"
-        case .aiOnboardingInstall: return "Onboarding › Install Codex"
+        case .aiTourConnected: return "What's new › Claude is connected (morph)"
+        case .aiOnboardingPick: return "Onboarding › Pick (only Claude installed)"
+        case .aiOnboardingNone: return "Onboarding › Neither on this Mac"
         case .aiOnboardingSignIn: return "Onboarding › Sign in (connects in 3 s)"
         case .aiOnboardingConnected: return "Onboarding › Connected"
         case .updateFeatured: return "Featured release: media banner"
@@ -295,7 +294,7 @@ enum DialStager {
              .meetingAmbient, .meetingAmbientNoLink, .meetingCard, .meetingAlert, .meetingAlertZoom,
              .meetingAlertTeams, .meetingAlertNoLink, .meetingNow, .meetingClear,
              .pttNotice, .pttSettings,
-             .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected].contains(state) {
+             .aiOnboardingPick, .aiOnboardingNone, .aiOnboardingSignIn, .aiOnboardingConnected].contains(state) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
         switch state {
@@ -433,35 +432,34 @@ enum DialStager {
         case .featureTour:
             toBrowsing()
             FeatureTour.shared.present(.aiPowers)
-        case .aiTourPickNone, .aiTourPickSome, .aiTourInstall, .aiTourSignIn, .aiTourWaiting, .aiTourConnected:
+        case .aiTourPickNone, .aiTourPickSome, .aiTourSignIn, .aiTourWaiting, .aiTourConnected:
             toBrowsing()
             let flow = AIConnectFlow.shared
             switch state {
             case .aiTourPickNone: pretendMac(claude: .missing, codex: .missing)
             case .aiTourPickSome: pretendMac(claude: .installed, codex: .signedIn)
-            case .aiTourInstall: pretendMac(claude: .missing, codex: .missing)
             case .aiTourConnected: pretendMac(claude: .signedIn, codex: .missing)
             default: pretendMac(claude: .installed, codex: .missing)
             }
             FeatureTour.shared.labShowConnect()
             switch state {
-            case .aiTourInstall, .aiTourSignIn: flow.labStage(.connect, picked: .claude)
+            case .aiTourSignIn: flow.labStage(.connect, picked: .claude)
             case .aiTourWaiting:
                 flow.labStage(.connect, picked: .claude)
                 flow.signIn()
             case .aiTourConnected: flow.labStage(.connected, picked: .claude)
             default: break
             }
-        case .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected:
+        case .aiOnboardingPick, .aiOnboardingNone, .aiOnboardingSignIn, .aiOnboardingConnected:
             let flow = AIConnectFlow.shared
             switch state {
-            case .aiOnboardingPick, .aiOnboardingInstall: pretendMac(claude: .missing, codex: .missing)
+            case .aiOnboardingPick: pretendMac(claude: .installed, codex: .missing)
+            case .aiOnboardingNone: pretendMac(claude: .missing, codex: .missing)
             case .aiOnboardingConnected: pretendMac(claude: .missing, codex: .signedIn)
             default: pretendMac(claude: .missing, codex: .installed)
             }
             OnboardingWindowController.labShow(at: .ai)
             switch state {
-            case .aiOnboardingInstall: flow.labStage(.connect, picked: .codex)
             case .aiOnboardingSignIn:
                 flow.labStage(.connect, picked: .codex)
                 flow.signIn()

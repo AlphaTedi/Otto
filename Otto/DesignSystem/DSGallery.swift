@@ -121,6 +121,10 @@ private struct DSGallerySurface: View {
                 .frame(width: 360)
             }
 
+            group("Connected (Otto → check)") {
+                OttoCheckMorph(color: palette.textPrimary)
+            }
+
             group("Copy") {
                 HStack(spacing: DSSpace.m) {
                     DSCopyButton(copied: false) {}

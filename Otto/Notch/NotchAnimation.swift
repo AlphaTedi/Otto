@@ -158,6 +158,11 @@ enum Motion {
 
     /// An icon swapping for another with a little pop: Copy → ✓.
     static var pop: Animation        { isReduced ? fade : .spring(duration: 0.32, bounce: 0.4) }
+    /// One shape becoming another (Otto's eyes into the connected check):
+    /// slow enough to read as the same thing changing, a touch of settle.
+    static var morph: Animation      { isReduced ? fade : .spring(duration: 0.55, bounce: 0.18) }
+    /// A stroke drawing itself (the check), decelerating to its end.
+    static var draw: Animation       { isReduced ? fade : .easeOut(duration: 0.32) }
 
     /// A spinner's turn, forever. Nil under Reduce Motion: it holds still.
     static var spin: Animation? {

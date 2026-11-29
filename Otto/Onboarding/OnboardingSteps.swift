@@ -468,106 +468,118 @@ private struct DictationPermissionRow: View {
 // MARK: 6 · Connect your AI (2026-11-21; one to pick, 2026-11-29)
 
 /// AIConnectFlow under the step's title: pick Claude or ChatGPT (as the style
-/// step picks a layout), then install or sign in to that one, then the check.
-/// The footer's button is the stage's action (OnboardingWindowController);
-/// "Not now" moves on at every stage — the local features need none of it.
+/// step picks a layout) among those on this Mac, sign in in the browser, and
+/// Otto turning into a check. The footer's button is the stage's action
+/// (OnboardingWindowController); "Not now" moves on at every stage.
 struct AIStepContent: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject private var flow = AIConnectFlow.shared
     @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var login = CLILogin.shared
+    @State private var code = ""
+    @State private var manual = false
 
     var body: some View {
         withPalette { p in
             VStack(alignment: .leading, spacing: 10) {
                 Group {
                     switch flow.stage {
-                    case .pick: pick
-                    case .connect:
-                        if flow.availability(of: flow.picked) == .missing { install(p) } else { signIn(p) }
+                    case .pick: pick(p)
+                    case .connect: signIn(p)
                     case .connected: connected(p)
                     }
                 }
                 .transition(.opacity)
-                if flow.stage != .connected {
+                if flow.stage != .connected, !flow.noneAvailable {
                     link(L10n.t("tour.notNow"), p) { model.advance() }
                         .padding(.top, 4)
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: flow.stage)
             .animation(.easeInOut(duration: 0.25), value: flow.waiting)
+            .animation(.easeInOut(duration: 0.25), value: manual)
             .animation(.easeInOut(duration: 0.25), value: connection.engines)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             connection.refresh()
         }
+        .onChange(of: connection.engines) { _ in flow.repick() }
     }
 
-    private var pick: some View {
+    private func pick(_ p: OBPalette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(flow.choices.enumerated()), id: \.element) { index, engine in
-                OBRadioCard(title: engine.displayName, caption: flow.hint(for: engine),
-                            isSelected: flow.picked == engine, keyNumber: index + 1) {
-                    flow.select(engine)
+                if flow.canPick(engine) {
+                    OBRadioCard(title: engine.displayName, caption: flow.hint(for: engine),
+                                isSelected: flow.picked == engine, keyNumber: index + 1) {
+                        flow.select(engine)
+                    }
+                } else {
+                    unavailable(engine, p)
                 }
             }
         }
     }
 
-    private func install(_ p: OBPalette) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                // The whole line, on two if it must: never cut in the middle.
-                Text(flow.picked.installCommand)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(p.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
-                // ⏎ copies too (the footer's button); here only the glyph.
-                Button { flow.copyInstall() } label: { DSCopyGlyph(copied: flow.copied) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(p.ink(0.6))
-                    .accessibilityLabel(L10n.t("ai.install.copy"))
+    /// Not on this Mac: shown, never offered to install — one line and a
+    /// quiet "Learn more" (Marcello, 2026-11-29).
+    private func unavailable(_ engine: AIEngine, _ p: OBPalette) -> some View {
+        HStack(spacing: 10) {
+            Circle().strokeBorder(p.ink(0.18), lineWidth: 1.5).frame(width: 16, height: 16)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(engine.displayName).obFont(13.5, 600).foregroundStyle(p.ink(0.45))
+                Text(flow.hint(for: engine)).obFont(12).foregroundStyle(p.ink(0.4)).lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink(0.05)))
-            HStack(spacing: 14) {
-                link(L10n.t("ai.install.terminal"), p) { flow.openTerminal() }
-                link(L10n.t("ai.install.docs"), p) { flow.openDocs() }
-            }
-            waiting(String(format: L10n.t("ai.install.waiting"), flow.picked.name), p)
+            Spacer(minLength: 8)
+            link(L10n.t("ai.learnMore"), p) { flow.openDocs(engine) }
         }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.ink(0.07), lineWidth: 1))
     }
 
     private func signIn(_ p: OBPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(flow.picked.name).obFont(13, 600).foregroundStyle(p.textPrimary)
-                Text(L10n.t("ai.signIn.ready")).obFont(11.5).foregroundStyle(p.textTertiary)
+                Text(flow.hint(for: flow.picked)).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink(0.05)))
-            if flow.waiting { waiting(L10n.t("ai.signIn.waiting"), p) }
+            if flow.waiting {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.mini)
+                    Text(L10n.t("ai.signIn.waiting")).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if login.url != nil, !manual {
+                        link(L10n.t("ai.signIn.openPage"), p) { manual = true; login.openPage() }
+                    }
+                }
+                if manual, login.asksForCode {
+                    TextField(L10n.t("ai.signIn.code"), text: $code)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink(0.05)))
+                        .onSubmit { login.submit(code: code); code = "" }
+                }
+            }
         }
     }
 
     private func connected(_ p: OBPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            OBPill(text: L10n.t("ai.action.connected"), foreground: p.ink(0.75), background: p.ink(0.06)) {
-                OBIconView(icon: .check, size: 12, color: p.success)
-            }
-            Text(L10n.t("ai.done.change")).obFont(11.5).foregroundStyle(p.textTertiary)
+            OttoCheckMorph(size: 44, color: p.textPrimary)
+            Text(account).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
         }
     }
 
-    private func waiting(_ text: String, _ p: OBPalette) -> some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.mini)
-            Text(text).obFont(11.5).foregroundStyle(p.textTertiary)
-        }
+    private var account: String {
+        [flow.picked == .chatgpt ? nil : flow.picked.name, connection.status(of: flow.picked).account]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
     }
 
     private func link(_ title: String, _ p: OBPalette, action: @escaping () -> Void) -> some View {
