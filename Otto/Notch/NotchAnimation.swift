@@ -123,6 +123,9 @@ enum Motion {
 
     /// What every token collapses to when the user has asked for less.
     static let fade = Animation.easeOut(duration: 0.12)
+    /// How long a page waits for the one it replaces to fade (`fade`) before
+    /// coming in: a hand-off, never an overlap.
+    static let handoff: Double = 0.1
 
     static var contentHug: Animation { isReduced ? fade : NotchAnimation.contentHug }
     static var hintFade: Animation   { isReduced ? fade : NotchAnimation.hintFade }

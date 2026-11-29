@@ -54,7 +54,12 @@ final class PushToTalkDictation: ObservableObject {
         guard AIExperiment.isOn, settings.dictationEnabled else { key.stop(); return }
         key.onPress = { PushToTalkDictation.shared.begin() }
         key.onRelease = { PushToTalkDictation.shared.end() }
-        key.onOtherKey = { code in if code == 53 { PushToTalkDictation.shared.cancel() } }
+        // Esc cancels from any app — but not while the notch is open: there
+        // Esc belongs to the notch (closing a meeting alert must not throw a
+        // dictation away, Marcello 2026-11-29).
+        key.onOtherKey = { code in
+            if code == 53, NotchController.shared.state != .expanded { PushToTalkDictation.shared.cancel() }
+        }
         key.onDoubleTap = { PushToTalkDictation.shared.beginLocked() }
         key.onLockedTap = { PushToTalkDictation.shared.end() }
         // Cheap to call often (Settings polls it): a running tap is only
@@ -104,15 +109,27 @@ final class PushToTalkDictation: ObservableObject {
         }
     }
 
+    /// ✕ or Esc: nothing is pasted. A recording that ran a while is still
+    /// kept in Dictations — a cancel by mistake must not lose what was said.
     func cancel() {
-        guard case .recording = phase else { return }
+        guard case .recording(let since) = phase else { return }
         setLocked(false)
+        let worthKeeping = Date().timeIntervalSince(since) > 3
+        let app = (target?.bundleID, target?.appName)
         Task {
-            _ = await starting?.value
-            _ = transcriber.stop()
+            guard await starting?.value ?? false else { return }
+            if worthKeeping {
+                let text = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { TranscriptStore.shared.add(text, appBundleID: app.0, appName: app.1) }
+            } else {
+                _ = transcriber.stop()
+            }
         }
         set(.idle)
     }
+
+    /// A real recording is running (not one the dial kit staged).
+    var isLive: Bool { isRecording && starting != nil }
 
     /// The words, wherever they belong. Also the harness's entry point.
     func deliver(_ text: String) {
@@ -130,7 +147,11 @@ final class PushToTalkDictation: ObservableObject {
         PushToTalkKey.shared.note("deliver app=\(target?.bundleID ?? "-") role=\(target?.role ?? "-") "
             + "editable=\(target?.isEditable ?? false) unknown=\(target?.isUnknown ?? false) "
             + "front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
-        if let target, target.takesPaste, TextTarget.hasPermission {
+        // Otto came to the front meanwhile (the notch opened for a meeting,
+        // a click): ⌘V would land in Otto, not where the words belong — the
+        // Copy card instead, never a paste into the wrong place.
+        let stillInFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == target?.pid
+        if let target, target.takesPaste, TextTarget.hasPermission, stillInFront {
             // A long, hands-free dictation: also left on the clipboard, and
             // said so — a paste that found no field must not look like a
             // dictation that vanished (Marcello, 2026-11-24).
@@ -210,6 +231,7 @@ final class PushToTalkDictation: ObservableObject {
     /// The dial kit's staged phases, without a microphone.
     func stage(_ phase: Phase, locked: Bool = false) {
         dismissWork?.cancel()
+        starting = nil
         set(phase)
         setLocked(locked)
     }

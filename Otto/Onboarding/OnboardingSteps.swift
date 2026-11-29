@@ -574,11 +574,22 @@ struct AIStepContent: View {
         }
     }
 
+    /// The pick, settled: the chosen card as the style step draws a chosen
+    /// one, no ring, the check on its right (Marcello, 2026-11-29 — the big
+    /// check read as strange in this column).
     private func connected(_ p: OBPalette) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            OttoCheckMorph(size: 44, color: p.textPrimary)
-            Text(account).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(flow.picked.displayName).obFont(13.5, 600).foregroundStyle(p.textPrimary)
+                Text(account).obFont(12).foregroundStyle(p.ink(0.5)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ConnectedCheck(color: p.dark ? Color(obHex: 0x7FE3A8) : p.success)
         }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.ink(0.78), lineWidth: 1))
     }
 
     private var account: String {
@@ -592,6 +603,22 @@ struct AIStepContent: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+    }
+}
+
+/// The connected card's check: pops in a beat after the card lands.
+private struct ConnectedCheck: View {
+    let color: Color
+    @State private var shown = false
+
+    var body: some View {
+        OBIconView(icon: .check, size: 14, color: color)
+            .scaleEffect(shown ? 1 : 0.4)
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                withAnimation(Motion.pop) { shown = true }
+            }
     }
 }
 

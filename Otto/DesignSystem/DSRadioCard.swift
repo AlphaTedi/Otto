@@ -9,7 +9,7 @@ import SwiftUI
 //   • a 16 ring on the left — 1.5 stroke, 5 when chosen (a filled dot);
 //   • title `label`, hint `caption` tertiary on ONE line, 2 between them;
 //   • padding 12 × 10, radius `row`; the chosen card gets `rowFocus` and a
-//     `textTertiary` hairline, the others only a `hairline`;
+//     `textTertiary` hairline, the others a light `stepLine`;
 //   • unavailable (`isEnabled` false): title and ring at tertiary, not
 //     clickable — the trailing slot stays live (a quiet "Learn more").
 //
@@ -56,7 +56,9 @@ struct DSRadioCard<Trailing: View>: View {
         .padding(.vertical, DSSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(isSelected ? palette.rowFocus : .clear))
-        .overlay(shape.strokeBorder(isSelected ? palette.textTertiary : palette.hairline,
+        // Unchosen: a light line (the ring's family), never the dark divider
+        // — it read as a hole on the scenes' gradient (Marcello, 2026-11-29).
+        .overlay(shape.strokeBorder(isSelected ? palette.textTertiary : palette.stepLine,
                                     lineWidth: DSSize.hairline))
         .ottoTooltip(title, shortcut: isEnabled ? shortcut : nil)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

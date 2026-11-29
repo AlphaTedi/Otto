@@ -135,12 +135,17 @@ struct DSFeatureCarousel: View {
         .onAppear { shown = index }
     }
 
-    /// The page slides the way you went, and fades.
+    /// The page slides in the way you went, after the old one has gone:
+    /// the old fades out fast and alone, so the two never show on top of
+    /// each other (Marcello, 2026-11-29: a frame of both, overlapping).
     private var slide: AnyTransition {
-        if Motion.isReduced { return .opacity }
+        let out = AnyTransition.opacity.animation(Motion.fade)
+        if Motion.isReduced { return .asymmetric(insertion: .opacity.animation(Motion.fade.delay(Motion.handoff)), removal: out) }
         let distance = DSSpace.xxl
-        return .asymmetric(insertion: .opacity.combined(with: .offset(x: forward ? distance : -distance)),
-                           removal: .opacity.combined(with: .offset(x: forward ? -distance : distance)))
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: forward ? distance : -distance))
+                .animation(Motion.contentHug.delay(Motion.handoff)),
+            removal: out)
     }
 
     private var dots: some View {

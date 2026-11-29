@@ -112,6 +112,8 @@ final class DialKit {
                         + "active=\(call.map { "\($0.appName) \($0.bundleID)" } ?? "-") "
                         + "offer=\(MeetingRecorder.shared.offer?.appName ?? "-") " + CallDetector.shared.debugState + "\n"
                     try? line.write(toFile: "/tmp/otto-call.txt", atomically: true, encoding: .utf8)
+                } else if command == "ptt-end" {
+                    PushToTalkDictation.shared.end()
                 } else if command == "ptt-doubletap" {
                     PushToTalkKey.shared.simulateDoubleTap()
                 } else if command.hasPrefix("ptt-text ") {
@@ -490,7 +492,9 @@ enum DialStager {
         MeetingRecorder.shared.withdrawOffer()
         UpdateController.shared.stage(.idle)
         if FeatureTour.shared.isPresented { FeatureTour.shared.close() }
-        PushToTalkDictation.shared.stage(.idle)
+        // Never a real dictation in progress: staging over it lost the words
+        // (Marcello, 2026-11-29).
+        if !PushToTalkDictation.shared.isLive { PushToTalkDictation.shared.stage(.idle) }
         if CalendarStore.shared.labHasMeetings { CalendarStore.shared.labClear() }
         AIConnection.shared.labStage(nil)
         if collapse { NotchController.shared.forceCollapse() }
