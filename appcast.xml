@@ -3,12 +3,12 @@
     <channel>
         <title>Otto</title>
         <item>
-            <title>1.76.1</title>
-            <pubDate>Thu, 26 Nov 2026 19:23:16 +0100</pubDate>
-            <sparkle:version>445</sparkle:version>
-            <sparkle:shortVersionString>1.76.1</sparkle:shortVersionString>
+            <title>1.77.0</title>
+            <pubDate>Sun, 29 Nov 2026 23:14:03 +0100</pubDate>
+            <sparkle:version>527</sparkle:version>
+            <sparkle:shortVersionString>1.77.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/AlphaTedi/Otto/releases/download/v1.76.1/Otto.zip" length="13569891" type="application/octet-stream" sparkle:edSignature="MwWeLXtvMXTewY+xQwg7qMWurMEVIYHdmmFeBHbYjyGjxLLBvBNa6jubLwJfQO4dMHOvN90qDIhixwacpwHMAQ=="/>
+            <enclosure url="https://github.com/AlphaTedi/Otto/releases/download/v1.77.0/Otto.zip" length="15541662" type="application/octet-stream" sparkle:edSignature="ywJKoBJaZSurxryHcwRpwZEJzIjr9RK3KI9lLQ7Q7E/VOziu0FLMDxH+hExd5ujUXhWuGszND0gZ0+4Zjr5YBA=="/>
         </item>
     </channel>
 </rss>
