@@ -490,6 +490,9 @@ enum DSType {
     /// one size everywhere (Marcello, 2026-11-21).
     static let stamp: Font = .system(size: 12)
 
+    /// A command to copy into Terminal (the AI connect flow's install line).
+    static let code: Font = .system(size: 12, design: .monospaced)
+
     // Small print
     static let caption: Font = .system(size: 11)
     static let micro: Font = .system(size: 10)

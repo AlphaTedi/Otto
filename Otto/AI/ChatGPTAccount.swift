@@ -47,6 +47,11 @@ final class ChatGPTAccount: ObservableObject {
 
     var isReady: Bool { state == .ready }
 
+    /// "Continue with ChatGPT" in the browser needs OpenAI to approve Otto
+    /// as a client (its interest form); until then its authorize page answers
+    /// 400, so the ChatGPT choice goes through Codex instead (AIConnectFlow).
+    nonisolated static let isOffered = false
+
     nonisolated private static let authorize = URL(string: "https://auth.openai.com/api/accounts/authorize")!
     nonisolated private static let tokenURL = URL(string: "https://auth.openai.com/api/accounts/oauth/token")!
     nonisolated private static let discovery = URL(string: "https://auth.openai.com/.well-known/openid-configuration")!

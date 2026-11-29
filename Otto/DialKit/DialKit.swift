@@ -71,6 +71,15 @@ final class DialKit {
                         view.cacheDisplay(in: view.bounds, to: rep)
                         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                     }
+                } else if command.hasPrefix("snap-window "), let view = NSApp.windows.first(where: {
+                    $0.isVisible && $0.windowController is OnboardingWindowController
+                })?.contentView {
+                    // The onboarding window, for the AI connect states.
+                    let path = String(command.dropFirst("snap-window ".count))
+                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    }
                 } else if command.hasPrefix("voice-file ") {
                     // The transcriber fed from a file; the result lands in
                     // /tmp/otto-dialkit.txt.
@@ -129,6 +138,8 @@ enum DialState: String, CaseIterable, Identifiable {
     case voiceDictations, voiceMeetings, voiceEmpty
     case meetingAmbient, meetingAmbientNoLink, meetingCard, meetingAlert, meetingAlertZoom,
          meetingAlertTeams, meetingAlertNoLink, meetingNow, meetingClear
+    case aiTourPickNone, aiTourPickSome, aiTourInstall, aiTourSignIn, aiTourWaiting, aiTourConnected,
+         aiOnboardingPick, aiOnboardingInstall, aiOnboardingSignIn, aiOnboardingConnected
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
@@ -144,6 +155,9 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Meetings"
         case .settings:
             return "Connection"
+        case .aiTourPickNone, .aiTourPickSome, .aiTourInstall, .aiTourSignIn, .aiTourWaiting, .aiTourConnected,
+             .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected:
+            return "AI connect"
         case .pttRecording, .pttLocked, .pttLockedOpen, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
              .voiceDictations, .voiceMeetings, .voiceEmpty:
             return "Dictation"
@@ -192,6 +206,16 @@ enum DialState: String, CaseIterable, Identifiable {
         case .voiceMeetings: return "Voice page: Meetings"
         case .voiceEmpty: return "Voice page: no dictations yet"
         case .featureTour: return "Feature carousel (what's new)"
+        case .aiTourPickNone: return "What's new › Pick your AI (none installed)"
+        case .aiTourPickSome: return "What's new › Pick (Claude installed, ChatGPT signed in)"
+        case .aiTourInstall: return "What's new › Install Claude Code"
+        case .aiTourSignIn: return "What's new › Sign in to Claude"
+        case .aiTourWaiting: return "What's new › Signing in… (connects in 3 s)"
+        case .aiTourConnected: return "What's new › Claude is connected"
+        case .aiOnboardingPick: return "Onboarding › Pick your AI (none installed)"
+        case .aiOnboardingInstall: return "Onboarding › Install Codex"
+        case .aiOnboardingSignIn: return "Onboarding › Sign in (connects in 3 s)"
+        case .aiOnboardingConnected: return "Onboarding › Connected"
         case .updateFeatured: return "Featured release: media banner"
         case .updateDownloading: return "Downloading (size unknown)"
         case .updateProgress: return "Downloading, 60 %"
@@ -207,7 +231,7 @@ private struct DialKitView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DSSpace.xxl) {
-                ForEach(["Talk to Otto", "Meetings", "Meeting notetaker", "Dictation", "Connection", "Updates"], id: \.self) { group in
+                ForEach(["Talk to Otto", "Meetings", "Meeting notetaker", "Dictation", "Connection", "AI connect", "Updates"], id: \.self) { group in
                     VStack(alignment: .leading, spacing: DSSpace.xxs) {
                         DSSectionLabel(text: group)
                             .padding(.horizontal, DSSpace.m)
@@ -270,7 +294,8 @@ enum DialStager {
         if ![.recordingClosed, .transcribingClosed, .settings, .pttRecording, .pttLocked, .pttTranscribing,
              .meetingAmbient, .meetingAmbientNoLink, .meetingCard, .meetingAlert, .meetingAlertZoom,
              .meetingAlertTeams, .meetingAlertNoLink, .meetingNow, .meetingClear,
-             .pttNotice, .pttSettings].contains(state) {
+             .pttNotice, .pttSettings,
+             .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected].contains(state) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
         switch state {
@@ -408,6 +433,41 @@ enum DialStager {
         case .featureTour:
             toBrowsing()
             FeatureTour.shared.present(.aiPowers)
+        case .aiTourPickNone, .aiTourPickSome, .aiTourInstall, .aiTourSignIn, .aiTourWaiting, .aiTourConnected:
+            toBrowsing()
+            let flow = AIConnectFlow.shared
+            switch state {
+            case .aiTourPickNone: pretendMac(claude: .missing, codex: .missing)
+            case .aiTourPickSome: pretendMac(claude: .installed, codex: .signedIn)
+            case .aiTourInstall: pretendMac(claude: .missing, codex: .missing)
+            case .aiTourConnected: pretendMac(claude: .signedIn, codex: .missing)
+            default: pretendMac(claude: .installed, codex: .missing)
+            }
+            FeatureTour.shared.labShowConnect()
+            switch state {
+            case .aiTourInstall, .aiTourSignIn: flow.labStage(.connect, picked: .claude)
+            case .aiTourWaiting:
+                flow.labStage(.connect, picked: .claude)
+                flow.signIn()
+            case .aiTourConnected: flow.labStage(.connected, picked: .claude)
+            default: break
+            }
+        case .aiOnboardingPick, .aiOnboardingInstall, .aiOnboardingSignIn, .aiOnboardingConnected:
+            let flow = AIConnectFlow.shared
+            switch state {
+            case .aiOnboardingPick, .aiOnboardingInstall: pretendMac(claude: .missing, codex: .missing)
+            case .aiOnboardingConnected: pretendMac(claude: .missing, codex: .signedIn)
+            default: pretendMac(claude: .missing, codex: .installed)
+            }
+            OnboardingWindowController.labShow(at: .ai)
+            switch state {
+            case .aiOnboardingInstall: flow.labStage(.connect, picked: .codex)
+            case .aiOnboardingSignIn:
+                flow.labStage(.connect, picked: .codex)
+                flow.signIn()
+            case .aiOnboardingConnected: flow.labStage(.connected, picked: .codex)
+            default: break
+            }
         case .updateAvailable, .updateFeatured, .updateDownloading, .updateProgress, .updateInstalling:
             toBrowsing()
             notch.triggerExpand()
@@ -434,7 +494,23 @@ enum DialStager {
         if FeatureTour.shared.isPresented { FeatureTour.shared.close() }
         PushToTalkDictation.shared.stage(.idle)
         if CalendarStore.shared.labHasMeetings { CalendarStore.shared.labClear() }
+        AIConnection.shared.labStage(nil)
         if collapse { NotchController.shared.forceCollapse() }
+    }
+
+    /// The AI connect states' pretend Mac: each engine missing, installed
+    /// (signed out) or signed in — the real CLIs are not asked.
+    private static func pretendMac(claude: AIConnectFlow.Availability, codex: AIConnectFlow.Availability) {
+        func status(_ engine: AIEngine, _ availability: AIConnectFlow.Availability) -> EngineStatus {
+            var status = EngineStatus(engine: engine)
+            guard availability != .missing else { return status }
+            status.path = "/pretend/\(engine.rawValue)"
+            status.version = engine == .claude ? "2.1.4" : "0.63.0"
+            status.signedIn = availability == .signedIn
+            status.account = availability == .signedIn ? (engine == .claude ? "Pro" : "ChatGPT") : nil
+            return status
+        }
+        AIConnection.shared.labStage([.claude: status(.claude, claude), .codex: status(.codex, codex)])
     }
 
     private static func toBrowsing() {

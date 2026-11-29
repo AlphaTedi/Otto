@@ -9,6 +9,7 @@ import SwiftUI
 
 // MARK: Copy
 
+@MainActor
 extension OnboardingStep {
     var title: String {
         switch self {
@@ -17,7 +18,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.title")
         case .shortcut: return L10n.t("ob.shortcut.title")
         case .permissions: return L10n.t("ob.perm.title")
-        case .ai: return L10n.t("ai.connect.title")
+        case .ai: return AIConnectFlow.shared.title
         case .done: return L10n.t("ob.done.title")
         }
     }
@@ -29,7 +30,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.body")
         case .shortcut: return L10n.t("ob.shortcut.body")
         case .permissions: return L10n.t("ob.perm.body")
-        case .ai: return L10n.t("ai.connect.body")
+        case .ai: return AIConnectFlow.shared.body
         case .done: return L10n.t("ob.done.body")
         }
     }
@@ -39,6 +40,7 @@ extension OnboardingStep {
         case .welcome: return L10n.t("ob.start")
         case .discover: return L10n.t("ob.next")
         case .done: return L10n.t("ob.openOtto")
+        case .ai where AIConnectFlow.shared.stage != .connected: return AIConnectFlow.shared.primaryTitle
         default: return L10n.t("ob.continue")
         }
     }
@@ -463,74 +465,117 @@ private struct DictationPermissionRow: View {
     }
 }
 
-// MARK: 6 · Connect your AI (2026-11-21)
+// MARK: 6 · Connect your AI (2026-11-21; one to pick, 2026-11-29)
 
-/// Claude or ChatGPT, through the person's own plan: one row each, with
-/// what this Mac has (AIConnection.step). Continue is always there — the
-/// local features need none of it. 1 and 2 act on the rows.
+/// AIConnectFlow under the step's title: pick Claude or ChatGPT (as the style
+/// step picks a layout), then install or sign in to that one, then the check.
+/// The footer's button is the stage's action (OnboardingWindowController);
+/// "Not now" moves on at every stage — the local features need none of it.
 struct AIStepContent: View {
+    @ObservedObject var model: OnboardingModel
+    @ObservedObject private var flow = AIConnectFlow.shared
     @ObservedObject private var connection = AIConnection.shared
-    @ObservedObject private var account = ChatGPTAccount.shared
 
-    /// One OR the other (Marcello, 2026-11-24): each engine its own card,
-    /// "or" between them — never two rows that read as a checklist.
     var body: some View {
         withPalette { p in
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
-                    if index > 0 {
-                        HStack(spacing: 10) {
-                            Rectangle().fill(p.divider).frame(height: 1)
-                            Text(L10n.t("ai.connect.or")).obFont(11, 600).foregroundStyle(p.textTertiary)
-                            Rectangle().fill(p.divider).frame(height: 1)
-                        }
+                Group {
+                    switch flow.stage {
+                    case .pick: pick
+                    case .connect:
+                        if flow.availability(of: flow.picked) == .missing { install(p) } else { signIn(p) }
+                    case .connected: connected(p)
                     }
-                    card(engine, p)
                 }
-                Text(L10n.t("ai.connect.later"))
-                    .obFont(10.5)
-                    .foregroundStyle(p.textTertiary)
-                    .padding(.top, 4)
+                .transition(.opacity)
+                if flow.stage != .connected {
+                    link(L10n.t("tour.notNow"), p) { model.advance() }
+                        .padding(.top, 4)
+                }
             }
-            .animation(.easeInOut(duration: 0.3), value: connection.engines)
+            .animation(.easeInOut(duration: 0.25), value: flow.stage)
+            .animation(.easeInOut(duration: 0.25), value: flow.waiting)
+            .animation(.easeInOut(duration: 0.25), value: connection.engines)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             connection.refresh()
         }
     }
 
-    private func card(_ engine: AIEngine, _ p: OBPalette) -> some View {
-        let step = connection.step(for: engine)
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(engine.displayName).obFont(13, 600).foregroundStyle(p.textPrimary)
-                Text(connection.caption(for: engine)).obFont(11.5).foregroundStyle(p.textTertiary)
-                    .lineLimit(1)
-            }
-            .layoutPriority(1)
-            Spacer(minLength: 0)
-            if step == .connected {
-                // "Connected", not the permissions' "Granted".
-                OBPill(text: L10n.t("ai.action.connected"), foreground: p.ink(0.75), background: p.ink(0.06)) {
-                    OBIconView(icon: .check, size: 12, color: p.success)
+    private var pick: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(flow.choices.enumerated()), id: \.element) { index, engine in
+                OBRadioCard(title: engine.displayName, caption: flow.hint(for: engine),
+                            isSelected: flow.picked == engine, keyNumber: index + 1) {
+                    flow.select(engine)
                 }
-                .transition(.opacity)
-            } else {
-                OttoButton(title: Self.title(step), size: .small, showsKey: false) {
-                    connection.act(on: engine)
-                }
-                .fixedSize()
-                .transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink(0.05)))
     }
 
-    /// Short words that fit the row: "Connect", not "Continue with ChatGPT".
-    private static func title(_ step: AIConnection.Step) -> String {
-        step == .connect ? L10n.t("ai.action.connect") : AIConnection.title(of: step, engine: .claude)
+    private func install(_ p: OBPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                // The whole line, on two if it must: never cut in the middle.
+                Text(flow.picked.installCommand)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(p.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                // ⏎ copies too (the footer's button); here only the glyph.
+                Button { flow.copyInstall() } label: { DSCopyGlyph(copied: flow.copied) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(p.ink(0.6))
+                    .accessibilityLabel(L10n.t("ai.install.copy"))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink(0.05)))
+            HStack(spacing: 14) {
+                link(L10n.t("ai.install.terminal"), p) { flow.openTerminal() }
+                link(L10n.t("ai.install.docs"), p) { flow.openDocs() }
+            }
+            waiting(String(format: L10n.t("ai.install.waiting"), flow.picked.name), p)
+        }
+    }
+
+    private func signIn(_ p: OBPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(flow.picked.name).obFont(13, 600).foregroundStyle(p.textPrimary)
+                Text(L10n.t("ai.signIn.ready")).obFont(11.5).foregroundStyle(p.textTertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink(0.05)))
+            if flow.waiting { waiting(L10n.t("ai.signIn.waiting"), p) }
+        }
+    }
+
+    private func connected(_ p: OBPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            OBPill(text: L10n.t("ai.action.connected"), foreground: p.ink(0.75), background: p.ink(0.06)) {
+                OBIconView(icon: .check, size: 12, color: p.success)
+            }
+            Text(L10n.t("ai.done.change")).obFont(11.5).foregroundStyle(p.textTertiary)
+        }
+    }
+
+    private func waiting(_ text: String, _ p: OBPalette) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text(text).obFont(11.5).foregroundStyle(p.textTertiary)
+        }
+    }
+
+    private func link(_ title: String, _ p: OBPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).obFont(12, 500).foregroundStyle(p.ink(0.6))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
     }
 }
 

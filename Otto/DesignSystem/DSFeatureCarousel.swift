@@ -27,12 +27,16 @@ import SwiftUI
 // Keys belong to the host (FeatureTour): ← → step, ⏎ next, Esc closes.
 
 struct DSFeatureStep: Identifiable {
-    let id = UUID()
+    /// Stable across rebuilds: a host that rebuilds its steps (a step whose
+    /// words follow a state) keeps the page from sliding on every change.
+    let id: String
     let title: String
     let body: String
     let media: AnyView
 
-    init<Media: View>(title: String, body: String, @ViewBuilder media: () -> Media) {
+    init<Media: View>(id: String = UUID().uuidString, title: String, body: String,
+                      @ViewBuilder media: () -> Media) {
+        self.id = id
         self.title = title
         self.body = body
         self.media = AnyView(media())
@@ -69,6 +73,10 @@ struct DSFeatureCarousel: View {
     private var isLast: Bool { index >= steps.count - 1 }
 
     var body: some View {
+        if steps.isEmpty { EmptyView() } else { carousel }
+    }
+
+    private var carousel: some View {
         inspectedBody
             .dsInspect("Feature carousel", "step \(index + 1)/\(steps.count) · radius \(Int(DSRadius.menu))")
     }
@@ -98,7 +106,7 @@ struct DSFeatureCarousel: View {
                         .lineLimit(2, reservesSpace: true)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .id(step.id)
+                .id(step.id + step.title) // a step whose words change slides them too
                 .transition(slide)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

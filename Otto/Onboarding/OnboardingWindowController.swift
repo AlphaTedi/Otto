@@ -167,6 +167,9 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Actions
 
     private func primaryAction() {
+        // The AI step's button is its stage's (Continue, Copy, Sign in); only
+        // once connected does it move on.
+        if model.step == .ai, !AIConnectFlow.shared.primary() { return }
         if model.step == .done {
             complete()
         } else {
@@ -187,6 +190,16 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             NotchController.shared.focusPanel()
         }
     }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit: the onboarding window open on one step (the AI step's
+    /// stages are staged on AIConnectFlow by the caller).
+    @MainActor
+    static func labShow(at step: OnboardingStep) {
+        show()
+        sharedController?.model.debugJump(to: step)
+    }
+    #endif
 
     #if DEBUG
     /// Every step, dark and light, written as PNGs — the only way to look at
@@ -325,6 +338,9 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         if typing { return false }
         if command || flags.contains(.control) || flags.contains(.option) { return false }
 
+        // ↑ ↓ 1 2 on the pick, C / T on the install line.
+        if model.step == .ai, AIConnectFlow.shared.handleKey(keyCode: event.keyCode) { return true }
+
         switch event.keyCode {
         case 36, 76:                       // ↵, keypad enter
             primaryAction(); return true
@@ -344,11 +360,6 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         // G grants the first row still waiting for a grant (v3 §4.5).
         case (.permissions, "g"): model.permissions.grantCalendar(); return true
         case (.permissions, "l"): model.permissions.setLogin(!model.permissions.loginEnabled); return true
-        case (.ai, "1"), (.ai, "2"):
-            let offered = AIConnection.shared.offered
-            let index = chars == "1" ? 0 : 1
-            if offered.indices.contains(index) { AIConnection.shared.act(on: offered[index]) }
-            return true
         case (.permissions, "d") where AIExperiment.isOn:
             if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
             if !TextTarget.hasPermission { TextTarget.requestPermission() }

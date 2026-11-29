@@ -10,7 +10,9 @@ import SwiftUI
 //
 //   • onboarding, its own step after the permissions (AIStepContent);
 //   • the last step of the "what's new" carousel, for people who update
-//     (AIConnectRows in DSFeatureCarousel);
+//     (AIConnectStage in DSFeatureCarousel);
+//
+// Both walk AIConnectFlow (2026-11-29): pick one, connect it, done.
 //   • where a feature would have used it, a quiet invite that can be
 //     closed (AIInvite) — never a lock.
 //
@@ -97,73 +99,181 @@ extension AIConnection {
     }
 }
 
-/// The two engines as design-system rows: the carousel's last step and the
-/// invites. 1 / 2 are the host's (FeatureTour).
-struct AIConnectRows: View {
+/// The carousel's last step (FeatureTour): the stage of AIConnectFlow in the
+/// media card — the pick list, the install line or the sign-in, the check.
+/// Its headline, line and footer button come from the flow too.
+struct AIConnectStage: View {
+    @ObservedObject private var flow = AIConnectFlow.shared
     @ObservedObject private var connection = AIConnection.shared
-    @ObservedObject private var account = ChatGPTAccount.shared
     @Environment(\.dsPalette) private var palette
 
-    /// Laid out like the onboarding's step (Marcello, 2026-11-29): one card
-    /// per AI, "or" between them — a choice of one, not a checklist — and
-    /// the reassurance that it can wait, under them.
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpace.l) {
-            ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
-                if index > 0 {
-                    HStack(spacing: DSSpace.l) {
-                        Rectangle().fill(palette.hairline).frame(height: DSSize.hairline)
-                        Text(L10n.t("ai.connect.or")).font(DSType.caption).foregroundStyle(palette.textTertiary)
-                        Rectangle().fill(palette.hairline).frame(height: DSSize.hairline)
-                    }
-                }
-                card(engine, index: index)
-            }
-            Text(L10n.t("ai.connect.later"))
-                .font(DSType.caption)
-                .foregroundStyle(palette.textTertiary)
-                .padding(.top, DSSpace.xs)
+        ZStack {
+            content
+                .id(flow.stage)
+                .transition(slide)
         }
-        .frame(maxWidth: DSSize.controlXL * 9)
-        .padding(DSSpace.l)
+        .padding(DSSpace.xxl)
+        // Never a lock: a quiet way out under the stage (Esc does the same).
+        .overlay(alignment: .bottom) {
+            if flow.stage != .connected {
+                PrimaryActionButton(title: L10n.t("tour.notNow"), variant: .ghost, size: .xs) {
+                    FeatureTour.shared.close()
+                }
+                .ottoTooltip(L10n.t("tour.notNow"), shortcut: "esc")
+                .fixedSize()
+                .padding(.bottom, DSSpace.xl)
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Motion.appear, value: connection.engines)
         .onAppear { connection.refreshIfStale() }
     }
 
-    private func card(_ engine: AIEngine, index: Int) -> some View {
-        let step = connection.step(for: engine)
-        return HStack(spacing: DSSpace.l) {
-            VStack(alignment: .leading, spacing: DSSpace.xxs) {
-                Text(engine.displayName)
-                    .font(DSType.label)
-                    .foregroundStyle(palette.textPrimary)
-                Text(connection.caption(for: engine))
-                    .font(DSType.caption)
-                    .foregroundStyle(palette.textTertiary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: DSSpace.m)
-            if step == .connected {
-                HStack(spacing: DSSpace.xs) {
-                    DockIcon(.check, size: 13).foregroundStyle(DSColor.live)
-                    Text(AIConnection.title(of: step, engine: engine)).font(DSType.meta).foregroundStyle(palette.textSecondary)
+    @ViewBuilder
+    private var content: some View {
+        switch flow.stage {
+        case .pick: pick
+        case .connect: connect
+        case .connected: connected
+        }
+    }
+
+    private var slide: AnyTransition {
+        if Motion.isReduced { return .opacity }
+        let distance = DSSpace.xxl
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: flow.forward ? distance : -distance)),
+                           removal: .opacity.combined(with: .offset(x: flow.forward ? -distance : distance)))
+    }
+
+    // MARK: Pick
+
+    private var pick: some View {
+        VStack(spacing: DSSpace.m) {
+            ForEach(Array(flow.choices.enumerated()), id: \.element) { index, engine in
+                DSRadioCard(title: engine.displayName, hint: flow.hint(for: engine),
+                            isSelected: flow.picked == engine, shortcut: "\(index + 1)") {
+                    flow.select(engine)
+                } trailing: {
+                    if flow.availability(of: engine) == .signedIn {
+                        DockIcon(.check, size: 13).foregroundStyle(DSColor.live)
+                    }
                 }
-            } else {
-                // No number keycap (as in the onboarding); 1 / 2 in its tooltip.
-                PrimaryActionButton(title: AIConnection.title(of: step, engine: engine),
-                                    variant: step == .install ? .outline : .primary, size: .sm) {
-                    connection.act(on: engine)
-                }
-                .ottoTooltip(AIConnection.title(of: step, engine: engine), shortcut: "\(index + 1)")
-                .fixedSize()
             }
         }
-        .padding(.horizontal, DSSpace.xxl)
-        .padding(.vertical, DSSpace.xl)
-        // A lighter slab than the card it sits on (the carousel's media).
-        .background(DSShape.squircle(DSRadius.row).fill(palette.rowFocus))
-        .animation(Motion.appear, value: step)
+        .frame(maxWidth: DSSize.controlXL * 9, maxHeight: .infinity)
+    }
+
+    // MARK: Connect
+
+    @ViewBuilder
+    private var connect: some View {
+        if flow.availability(of: flow.picked) == .missing { install } else { signIn }
+    }
+
+    private var install: some View {
+        VStack(alignment: .leading, spacing: DSSpace.xl) {
+            HStack(spacing: DSSpace.m) {
+                Text(flow.picked.installCommand)
+                    .font(DSType.code)
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                Spacer(minLength: DSSpace.m)
+                DSCopyButton(copied: flow.copied, size: .xs) { flow.copyInstall() }
+                    .ottoTooltip(L10n.t("ai.install.copy"), shortcut: "C")
+            }
+            .padding(.leading, DSSpace.xl)
+            .padding(.trailing, DSSpace.xs)
+            .padding(.vertical, DSSpace.xs)
+            .background(DSShape.squircle(DSRadius.row).fill(palette.fieldWell))
+            HStack(spacing: DSSpace.xs) {
+                PrimaryActionButton(title: L10n.t("ai.install.terminal"), variant: .outline, size: .xs) {
+                    flow.openTerminal()
+                }
+                .ottoTooltip(L10n.t("ai.install.terminal"), shortcut: "T")
+                .fixedSize()
+                PrimaryActionButton(title: L10n.t("ai.install.docs"), variant: .ghost, size: .xs) {
+                    flow.openDocs()
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+            }
+            waitingLine(String(format: L10n.t("ai.install.waiting"), flow.picked.name))
+        }
+        // The whole install line, untruncated.
+        .frame(maxWidth: DSSize.controlXL * 10, maxHeight: .infinity)
+    }
+
+    private var signIn: some View {
+        VStack(alignment: .leading, spacing: DSSpace.xl) {
+            HStack(spacing: DSSpace.l) {
+                VStack(alignment: .leading, spacing: DSSpace.xxs) {
+                    Text(flow.picked.name)
+                        .font(DSType.label)
+                        .foregroundStyle(palette.textPrimary)
+                    Text(versioned(L10n.t("ai.signIn.ready")))
+                        .font(DSType.caption)
+                        .foregroundStyle(palette.textTertiary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DSSpace.xl)
+            .padding(.vertical, DSSpace.l)
+            .background(DSShape.squircle(DSRadius.row).fill(palette.rowFocus))
+            if flow.waiting {
+                waitingLine(L10n.t("ai.signIn.waiting"))
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: DSSize.controlXL * 9, maxHeight: .infinity)
+        .animation(Motion.appear, value: flow.waiting)
+    }
+
+    private func versioned(_ text: String) -> String {
+        guard let version = connection.status(of: flow.picked).version else { return text }
+        return "v\(version) \u{00B7} " + text
+    }
+
+    private func waitingLine(_ text: String) -> some View {
+        HStack(spacing: DSSpace.m) {
+            ProgressView().controlSize(.mini)
+            Text(text)
+                .font(DSType.caption)
+                .foregroundStyle(palette.textTertiary)
+        }
+    }
+
+    // MARK: Connected
+
+    private var connected: some View {
+        VStack(spacing: DSSpace.l) {
+            ZStack {
+                Circle().fill(DSColor.live.opacity(0.16)) // ds-allow: success halo
+                DockIcon(.check, size: 20).foregroundStyle(DSColor.live)
+            }
+            .frame(width: DSSize.controlXL, height: DSSize.controlXL)
+            VStack(spacing: DSSpace.xxs) {
+                Text(flow.picked.displayName)
+                    .font(DSType.label)
+                    .foregroundStyle(palette.textPrimary)
+                Text(account)
+                    .font(DSType.caption)
+                    .foregroundStyle(palette.textTertiary)
+            }
+            Text(L10n.t("ai.done.change"))
+                .font(DSType.caption)
+                .foregroundStyle(palette.textTertiary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// "Claude Code · Pro", what the tool says about the plan.
+    private var account: String {
+        let status = connection.status(of: flow.picked)
+        return [flow.picked == .chatgpt ? nil : flow.picked.name, status.account].compactMap { $0 }
+            .joined(separator: " \u{00B7} ")
     }
 }
 

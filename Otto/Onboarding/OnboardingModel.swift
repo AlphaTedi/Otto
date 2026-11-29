@@ -133,6 +133,8 @@ final class OnboardingModel: ObservableObject {
     }
 
     func back() {
+        // The AI step's own stages first: back to the pick.
+        if step == .ai, AIConnectFlow.shared.back() { return }
         if step == .discover, let previous = DiscoverItem(rawValue: discoverItem.rawValue - 1) {
             show(previous); return
         }
@@ -153,11 +155,14 @@ final class OnboardingModel: ObservableObject {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { step = next }
         UserDefaults.standard.set(next.rawValue, forKey: Keys.lastStep)
         if next == .permissions { permissions.startWatching() } else { permissions.stopWatching() }
-        if next == .ai { AIConnection.shared.refresh() }
+        if next == .ai {
+            AIConnection.shared.refresh()
+            AIConnectFlow.shared.reset()
+        }
         if next != .shortcut { controlHeld = false; shiftHeld = false }
     }
 
-    #if DEBUG
+    #if DEBUG || OTTO_LAB
     func debugJump(to target: OnboardingStep, item: DiscoverItem = .tasks,
                    mode: DisplayMode? = nil, detected: Bool = false) {
         go(to: target, direction: 1)

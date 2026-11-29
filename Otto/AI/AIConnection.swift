@@ -20,8 +20,42 @@ final class AIConnection: ObservableObject {
     }
 
     func status(of engine: AIEngine) -> EngineStatus {
-        engines.first { $0.engine == engine } ?? EngineStatus(engine: engine)
+        #if DEBUG || OTTO_LAB
+        if let staged = labStatuses?[engine] { return staged }
+        #endif
+        return engines.first { $0.engine == engine } ?? EngineStatus(engine: engine)
     }
+
+    /// One engine checked again (the connect flow's watch while you install
+    /// or sign in): the file check first, the CLI only once it is there.
+    func refresh(_ engine: AIEngine) async {
+        #if DEBUG || OTTO_LAB
+        if labStatuses != nil { return }
+        #endif
+        let found = await EngineLocator.status(of: engine)
+        if let index = engines.firstIndex(where: { $0.engine == engine }), engines[index] != found {
+            engines[index] = found
+        }
+    }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit's pretend Mac: what each engine looks like, without
+    /// touching the real CLIs. Nil is the real Mac.
+    @Published var labStatuses: [AIEngine: EngineStatus]?
+
+    func labStage(_ statuses: [AIEngine: EngineStatus]?) {
+        labStatuses = statuses
+        objectWillChange.send()
+    }
+
+    /// The staged engine signs in (the dial kit's "Sign in" finishing).
+    func labSignIn(_ engine: AIEngine) {
+        guard var staged = labStatuses?[engine] else { return }
+        staged.signedIn = true
+        staged.account = engine == .claude ? "Pro" : "ChatGPT"
+        labStatuses?[engine] = staged
+    }
+    #endif
 
     /// The engine to use right now: the chosen one, signed in.
     var activeEngine: AIEngine? {

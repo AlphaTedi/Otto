@@ -113,6 +113,14 @@ private struct DSGallerySurface: View {
                 .frame(width: 520)
             }
 
+            group("Radio card") {
+                VStack(spacing: DSSpace.m) {
+                    DSRadioCard(title: "Claude", hint: "Your Claude subscription \u{00B7} Signed in", isSelected: true) {}
+                    DSRadioCard(title: "ChatGPT", hint: "Your ChatGPT plan \u{00B7} Needs Codex", isSelected: false) {}
+                }
+                .frame(width: 360)
+            }
+
             group("Copy") {
                 HStack(spacing: DSSpace.m) {
                     DSCopyButton(copied: false) {}
