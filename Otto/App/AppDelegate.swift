@@ -57,6 +57,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // asked for here.
         NSApp.setActivationPolicy(AppState.shared.settings.showInDock ? .regular : .accessory)
 
+        // Sparkle starts NOW, not when something first reads UpdateController:
+        // that was Settings › About, so the scheduled check (and with it the
+        // notch's update banner) only ever ran after someone opened About —
+        // where Sparkle's own window answered instead (Marcello, 2026-11-29).
+        _ = UpdateController.shared
+
         // Initialize defaults
         if UserDefaults.standard.object(forKey: "hapticFeedback") == nil {
             UserDefaults.standard.set(true, forKey: "hapticFeedback")

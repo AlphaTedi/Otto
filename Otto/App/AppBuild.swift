@@ -159,7 +159,18 @@ enum AppBuild {
     /// installing it would silently replace the experiment with the thing the
     /// experiment exists to avoid touching — while keeping the lab's bundle id,
     /// so the two would then be indistinguishable.
-    static var updatesEnabled: Bool { !isLab }
+    ///
+    /// Off in Debug too: an Xcode build shares the installed app's defaults,
+    /// so its checks moved the real app's "last checked" clock, and with
+    /// automatic downloads it would install a release over the DerivedData
+    /// build. Debug and the lab play the banner without Sparkle instead.
+    static var updatesEnabled: Bool {
+        #if DEBUG
+        return false
+        #else
+        return !isLab
+        #endif
+    }
 
     /// Usage data never leaves a lab build: its numbers would be one person
     /// testing experiments, mixed in with everyone's real use.

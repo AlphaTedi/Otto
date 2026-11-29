@@ -1,5 +1,6 @@
 import SwiftUI
 import Sparkle
+import os
 
 // MARK: - UpdateController — in-app updates (Sparkle)
 //
@@ -59,6 +60,10 @@ final class UpdateController: ObservableObject {
 
     private let controller: SPUStandardUpdaterController
     private let bridge = UpdateBridge()
+    /// Sparkle's "install the downloaded update now" — set once a release has
+    /// downloaded in the background. The banner's Update calls it, so the
+    /// install never goes through Sparkle's own window.
+    fileprivate var installNow: (() -> Void)?
     private var observation: NSKeyValueObservation?
 
     private init() {
@@ -73,6 +78,12 @@ final class UpdateController: ObservableObject {
             updaterDelegate: bridge,
             userDriverDelegate: bridge
         )
+        // Releases download quietly in the background; the notch's banner
+        // offers them once they are ready to install (installUpdate). Without
+        // this, Update could only hand over to Sparkle's window.
+        if AppBuild.updatesEnabled {
+            controller.updater.automaticallyDownloadsUpdates = true
+        }
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) {
             [weak self] updater, _ in
             Task { @MainActor in self?.canCheck = updater.canCheckForUpdates }
@@ -102,6 +113,13 @@ final class UpdateController: ObservableObject {
             #if DEBUG || OTTO_LAB
             simulateInstall()
             #endif
+            return
+        }
+        // Downloaded already: install and relaunch, no window.
+        if let installNow {
+            self.installNow = nil
+            move(to: .installing)
+            installNow()
             return
         }
         move(to: .downloading(progress: nil))
@@ -179,6 +197,9 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         Task { @MainActor in
+            // With automatic downloads the offer waits for the download
+            // (willInstallUpdateOnQuit), so Update can install at once.
+            guard !updater.automaticallyDownloadsUpdates else { return }
             // A check the banner started is already past "available".
             if case .idle = UpdateController.shared.phase {
                 UpdateController.shared.move(to: .available(version: item.displayVersionString))
@@ -186,6 +207,25 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
         }
     }
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { set(.idle) }
+
+    /// Downloaded in the background and ready: the banner offers it, and its
+    /// Update runs Sparkle's immediate install. Left alone, it installs when
+    /// Otto quits. True = Otto announces it, not Sparkle.
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        let version = item.displayVersionString
+        Logger(subsystem: "com.notchsnap.app", category: "updates")
+            .notice("update \(version, privacy: .public) downloaded, offered in the notch")
+        Task { @MainActor in
+            let updates = UpdateController.shared
+            updates.installNow = immediateInstallHandler
+            switch updates.phase {
+            case .idle, .available: updates.move(to: .available(version: version))
+            default: break
+            }
+        }
+        return true
+    }
     func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
         set(.downloading(progress: nil))
     }
