@@ -127,6 +127,8 @@ enum DialState: String, CaseIterable, Identifiable {
     case settings
     case pttRecording, pttLocked, pttLockedOpen, pttTranscribing, pttReady, pttNotice, pttSettings
     case voiceDictations, voiceMeetings, voiceEmpty
+    case meetingAmbient, meetingAmbientNoLink, meetingCard, meetingAlert, meetingAlertZoom,
+         meetingAlertTeams, meetingAlertNoLink, meetingNow, meetingClear
     case featureTour, updateAvailable, updateFeatured, updateDownloading, updateProgress, updateInstalling
 
     var id: String { rawValue }
@@ -137,6 +139,9 @@ enum DialState: String, CaseIterable, Identifiable {
             return "Talk to Otto"
         case .offer, .recordingNote, .recordingClosed, .recordingMicOnly, .transcribingClosed, .summarizing, .finished, .summaryFailed:
             return "Meeting notetaker"
+        case .meetingAmbient, .meetingAmbientNoLink, .meetingCard, .meetingAlert, .meetingAlertZoom,
+             .meetingAlertTeams, .meetingAlertNoLink, .meetingNow, .meetingClear:
+            return "Meetings"
         case .settings:
             return "Connection"
         case .pttRecording, .pttLocked, .pttLockedOpen, .pttTranscribing, .pttReady, .pttNotice, .pttSettings,
@@ -170,6 +175,15 @@ enum DialState: String, CaseIterable, Identifiable {
         case .pttRecording: return "Hold to talk: recording (notch closed)"
         case .pttLocked: return "Double-tap: locked recording, ✕ and ✓"
         case .pttLockedOpen: return "Locked recording, notch opened: the pill"
+        case .meetingAmbient: return "Closed: Meet in 12′ (countdown)"
+        case .meetingAmbientNoLink: return "Closed: meeting in 12′, no link"
+        case .meetingCard: return "Open: the meeting card drops out"
+        case .meetingAlert: return "Alert opens by itself (Meet, in 1′)"
+        case .meetingAlertZoom: return "Alert: Zoom"
+        case .meetingAlertTeams: return "Alert: Teams"
+        case .meetingAlertNoLink: return "Alert: no link (room)"
+        case .meetingNow: return "Alert: started 20 s ago"
+        case .meetingClear: return "No meetings (clear the fakes)"
         case .pttTranscribing: return "Released: transcribing"
         case .pttReady: return "Nowhere to paste: Copy card"
         case .pttNotice: return "Notice in the band (nothing heard)"
@@ -193,7 +207,7 @@ private struct DialKitView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DSSpace.xxl) {
-                ForEach(["Talk to Otto", "Meeting notetaker", "Dictation", "Connection", "Updates"], id: \.self) { group in
+                ForEach(["Talk to Otto", "Meetings", "Meeting notetaker", "Dictation", "Connection", "Updates"], id: \.self) { group in
                     VStack(alignment: .leading, spacing: DSSpace.xxs) {
                         DSSectionLabel(text: group)
                             .padding(.horizontal, DSSpace.m)
@@ -254,6 +268,8 @@ enum DialStager {
         // Clearing the last state can let the notch's auto-close slip in
         // after the new one opened it: ask again a beat later.
         if ![.recordingClosed, .transcribingClosed, .settings, .pttRecording, .pttLocked, .pttTranscribing,
+             .meetingAmbient, .meetingAmbientNoLink, .meetingCard, .meetingAlert, .meetingAlertZoom,
+             .meetingAlertTeams, .meetingAlertNoLink, .meetingNow, .meetingClear,
              .pttNotice, .pttSettings].contains(state) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotchController.shared.triggerExpand() }
         }
@@ -341,6 +357,36 @@ enum DialStager {
             toBrowsing()
             notch.forceCollapse()
             PushToTalkDictation.shared.stage(.recording(since: Date()), locked: true)
+        // Meetings: fakes from the Meeting Lab (CalendarStore.labSchedule),
+        // in memory only, through the real path — the countdown, the card,
+        // the alert opening by itself. Run one again to replay it.
+        case .meetingAmbient, .meetingAmbientNoLink:
+            toBrowsing()
+            notch.forceCollapse()
+            CalendarStore.shared.labSchedule(title: "Design sync", inSeconds: 12 * 60,
+                                             link: state == .meetingAmbient ? .meet : .none, replacing: true)
+            // The countdown is recomputed on its own clock; ask now, once the
+            // fake meeting is in, not a minute from now with a stale "now".
+            for delay in [0.5, 2.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NotchPresence.shared.recompute() }
+            }
+        case .meetingCard:
+            toBrowsing()
+            notch.forceCollapse()
+            CalendarStore.shared.labSchedule(title: "Design sync", inSeconds: 12 * 60, replacing: true)
+            // Closed first, so the card is seen coming out of the notch.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NotchController.shared.triggerExpand() }
+        case .meetingAlert, .meetingAlertZoom, .meetingAlertTeams, .meetingAlertNoLink, .meetingNow:
+            toBrowsing()
+            notch.forceCollapse()
+            let link: CalendarStore.LabLink = state == .meetingAlertZoom ? .zoom
+                : state == .meetingAlertTeams ? .teams : state == .meetingAlertNoLink ? .none : .meet
+            CalendarStore.shared.labSchedule(title: state == .meetingNow ? "Weekly standup" : "Design sync",
+                                             inSeconds: state == .meetingNow ? -20 : 60,
+                                             link: link, replacing: true)
+        case .meetingClear:
+            toBrowsing()
+            notch.forceCollapse()
         case .pttLockedOpen:
             toBrowsing()
             PushToTalkDictation.shared.stage(.recording(since: Date()), locked: true)
@@ -387,6 +433,7 @@ enum DialStager {
         UpdateController.shared.stage(.idle)
         if FeatureTour.shared.isPresented { FeatureTour.shared.close() }
         PushToTalkDictation.shared.stage(.idle)
+        if CalendarStore.shared.labHasMeetings { CalendarStore.shared.labClear() }
         if collapse { NotchController.shared.forceCollapse() }
     }
 
