@@ -38,7 +38,9 @@ struct SpacePill: View {
 
     private var ink: Color { isActive ? Self.onFill : palette.textPrimary }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Space pill", "\(title)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(spacing: DSSpace.s) {
             Text(title)
                 .font(size == .sm ? DSType.label : size.font.weight(.semibold))
@@ -90,7 +92,9 @@ struct DSSectionLabel: View {
     var style: Style = .caps
     @Environment(\.dsPalette) private var palette
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Section label", "\(text)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         switch style {
         case .caps:
             Text(text.uppercased())
@@ -221,9 +225,12 @@ struct Keycap: View {
     /// "⌘↩" is TWO keys, so it draws as two caps. One wide cap containing
     /// both glyphs is the thing that looked homemade — and at 9pt a pair of
     /// symbols crammed into one box is genuinely hard to read.
-    private var keys: [String] { text.map(String.init) }
+    /// A key named by a word ("esc", "tab") is one cap, not three.
+    private var keys: [String] { text.allSatisfy(\.isLetter) ? [text] : text.map(String.init) }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Keycap", "\(text) · \(Int(size)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(spacing: 2) {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 Text(key)
@@ -266,7 +273,9 @@ struct KeyBadge: View {
     var minWidth: CGFloat = 23
     var height: CGFloat = 18
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Key badge", "\(text)") }
+
+    @ViewBuilder private var inspectedBody: some View {
         switch style {
         case .row:
             Text(text)
@@ -374,6 +383,83 @@ enum DSEntityChip {
     static func isMonospaced(_ kind: EntityKind) -> Bool { kind == .code }
 }
 
+// MARK: - Recording dot
+
+/// "Otto is listening": the red dot of a recording meeting or a dictation —
+/// in the closed notch, on the recording card, on the notetaker offer. It
+/// breathes (`Motion.breathe`) only where it must catch the eye.
+struct DSRecordingDot: View {
+    var size: CGFloat = DSSize.miniBox - 2
+    var breathes = false
+    @State private var dim = false
+
+    var body: some View { inspectedBody.dsInspect("Recording dot", "\(Int(size)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
+        Circle()
+            .fill(DSColor.recording)
+            .frame(width: size, height: size)
+            .shadow(color: DSColor.recording.opacity(breathes ? 0.6 : 0), radius: DSSpace.xs)
+            .opacity(dim ? 0.45 : 1)
+            .onAppear {
+                guard breathes, let breathe = Motion.breathe else { return }
+                withAnimation(breathe) { dim = true }
+            }
+            .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+}
+
+// MARK: - Live waveform
+
+/// "Still recording", in a few points: bars that keep moving, for the closed
+/// notch while a meeting is recorded — the time it has run told nobody
+/// anything (Marcello, 2026-11-13). Not the audio's levels; a pulse. Under
+/// Reduce Motion the bars stand still.
+struct DSLiveWaveform: View {
+    var bars = 4
+    var tint: Color = DSColor.recording
+    /// The tallest a bar gets.
+    var height: CGFloat = DSSpace.l
+
+    private static let barWidth: CGFloat = 2.5
+
+    var body: some View { inspectedBody.dsInspect("Live waveform", "\(bars) bars") }
+
+    private var inspectedBody: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: Motion.isReduced)) { context in
+            GeometryReader { proxy in
+                let t = context.date.timeIntervalSinceReferenceDate
+                HStack(alignment: .center, spacing: gap(in: proxy.size.width)) {
+                    ForEach(0..<bars, id: \.self) { i in
+                        Capsule()
+                            .fill(tint)
+                            .frame(width: Self.barWidth,
+                                   height: max(Self.barWidth, proxy.size.height * Self.level(bar: i, at: t)))
+                    }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+        }
+        .frame(minWidth: CGFloat(bars) * Self.barWidth + CGFloat(bars - 1) * DSSpace.xxs)
+        .frame(height: height)
+        .accessibilityLabel(L10n.t("meeting.recording"))
+    }
+
+    /// The bars spread over the width they are given.
+    private func gap(in width: CGFloat) -> CGFloat {
+        let free = width - CGFloat(bars) * Self.barWidth
+        return max(DSSpace.xxs, free / CGFloat(max(1, bars - 1)))
+    }
+
+    /// Each bar on its own two-speed beat, so the row never repeats visibly.
+    private static func level(bar i: Int, at t: TimeInterval) -> CGFloat {
+        if Motion.isReduced { return 0.6 }
+        let phase: Double = t * (3.1 + Double(i % 7) * 0.7) + Double(i) * 1.3
+        let wave: Double = abs(sin(phase) * cos(phase * 0.37))
+        return CGFloat(0.35 + 0.65 * wave)
+    }
+}
+
 // MARK: - Progress bar
 
 /// How far a long job has got — an update downloading. `value` 0…1, or nil
@@ -384,7 +470,7 @@ struct DSProgressBar: View {
     @State private var sweeping = false
     @Environment(\.dsPalette) private var palette
 
-    var body: some View { inspectedBody }
+    var body: some View { inspectedBody.dsInspect("Progress bar", value.map { "\(Int($0 * 100)) %" } ?? "indeterminate") }
 
     private var inspectedBody: some View {
         GeometryReader { proxy in
@@ -410,5 +496,45 @@ struct DSProgressBar: View {
         .frame(height: DSSpace.xs)
         .accessibilityElement()
         .accessibilityValue(value.map { "\(Int($0 * 100)) %" } ?? "")
+    }
+}
+
+// MARK: - Waveform
+
+/// "Your voice is being heard": the recent input levels as bars, newest on
+/// the right, filling the width it is given — the row while dictating.
+/// Silence draws as dots, the way a chat composer's recorder does.
+struct DSWaveform: View {
+    /// 0…1, oldest first.
+    let levels: [CGFloat]
+    var tint: Color? = nil
+    @Environment(\.dsPalette) private var palette
+
+    private static let barWidth: CGFloat = 3
+    private static let gap: CGFloat = DSSpace.xs
+
+    var body: some View { inspectedBody.dsInspect("Waveform", "\(levels.count) levels") }
+
+    @ViewBuilder private var inspectedBody: some View {
+        GeometryReader { proxy in
+            let capacity = max(1, Int((proxy.size.width + Self.gap) / (Self.barWidth + Self.gap)))
+            let recent = Array(levels.suffix(capacity))
+            let padded = Array(repeating: CGFloat(0), count: max(0, capacity - recent.count)) + recent
+            HStack(alignment: .center, spacing: Self.gap) {
+                ForEach(padded.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(tint ?? palette.textSecondary)
+                        .frame(width: Self.barWidth,
+                               height: max(Self.barWidth, proxy.size.height * min(1, padded[index] * 1.6)))
+                        .opacity(padded[index] < 0.04 ? 0.45 : 1)
+                }
+            }
+            // Centred: the bars fill every slot, so this only splits the
+            // leftover fraction of a slot evenly between the two ends
+            // (it all sat on the left — Marcello, 2026-11-16).
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+        }
+        .animation(Motion.press, value: levels.count)
+        .accessibilityLabel(L10n.t("voice.listening"))
     }
 }

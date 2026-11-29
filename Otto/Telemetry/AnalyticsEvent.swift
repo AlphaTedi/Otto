@@ -138,6 +138,7 @@ extension OnboardingStep {
         case .style: return "style"
         case .shortcut: return "shortcut"
         case .permissions: return "permissions"
+        case .ai: return "ai"
         case .done: return "done"
         }
     }
@@ -149,6 +150,7 @@ extension DiscoverItem {
         case .tasks: return "tasks"
         case .notes: return "notes"
         case .meetings: return "meetings"
+        case .voice: return "voice"
         }
     }
 }

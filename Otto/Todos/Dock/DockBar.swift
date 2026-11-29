@@ -21,7 +21,10 @@ struct DockBottomBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var morph
 
-    private var inNotes: Bool { store.panelMode == .notes || store.panelMode == .calendar }
+    private var inNotes: Bool { store.panelMode == .notes }
+    /// Voice: dictations and meeting notes (a meeting note opened from it
+    /// is the `.calendar` mode).
+    private var inVoice: Bool { store.panelMode == .voice || store.panelMode == .calendar }
     private var creating: Bool { dock.isCreatingSpace }
     /// Insights is a page, not a space: Back where Notes was, no dock.
     private var inInsights: Bool { store.panelMode == .insights }
@@ -49,12 +52,19 @@ struct DockBottomBar: View {
         // centre whatever the two sides hold. Bottom-aligned: the card grows
         // UP out of the dock.
         HStack(alignment: .bottom, spacing: NotchContainerMetrics.barGap) {
-            DockRoundButton(label: L10n.t("filter.notes"), isOn: inNotes, onTint: DSDock.notes,
-                            onIcon: DSDock.notesLight, iconColor: DSDock.notes) {
-                DockIcon(.notes, size: NotchContainerMetrics.roundIcon + 2)
-            } action: {
-                if inNotes { NotesStore.shared.leaveSpace() } else { NotesStore.shared.chooseKind(meetings: false) }
-            }
+            // Notes | Voice, one split button (Marcello, 2026-11-15): every
+            // note you write on the left, everything you said on the right.
+            DockSplitButton(
+                left: .init(label: L10n.t("filter.notes"), shortcut: "\u{2303}\u{21E7}E", isOn: inNotes,
+                            onTint: DSDock.notes, onIcon: DSDock.notesLight, iconColor: DSDock.notes,
+                            glyph: .notes) {
+                    if inNotes { NotesStore.shared.leaveSpace() } else { NotesStore.shared.chooseKind(meetings: false) }
+                },
+                right: .init(label: L10n.t("voice.page"), shortcut: "\u{2303}\u{21E7}D", isOn: inVoice,
+                             onTint: DSDock.voice, onIcon: DSDock.voiceLight, iconColor: DSDock.settingsIcon,
+                             glyph: .voice) {
+                    if inVoice { VoiceSpace.shared.leave() } else { VoiceSpace.shared.open() }
+                })
             .modifier(SideSlide(away: creating, edge: -1))
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -108,7 +118,9 @@ struct DockRoundButton<Icon: View>: View {
 
     @State private var hover = false
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Round button", "\(label) · \(Int(NotchContainerMetrics.roundButton)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         Button {
             BarTipState.shared.clicked(label)
             action()
@@ -127,6 +139,64 @@ struct DockRoundButton<Icon: View>: View {
         .animation(.easeOut(duration: 0.15), value: hover)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Two round buttons fused into one glass capsule: Notes | Voice. Each half
+/// is a DockRoundButton in all but shape — same 38-pt target, same glass, its
+/// own lit state, tooltip and shortcut — and a hairline divides them.
+struct DockSplitButton: View {
+    struct Half {
+        let label: String
+        var shortcut: String? = nil
+        var isOn = false
+        var onTint: Color
+        var onIcon: Color
+        var iconColor: Color
+        let glyph: DockGlyph
+        let action: () -> Void
+    }
+
+    let left: Half
+    let right: Half
+    @State private var hovered: Int?
+
+    var body: some View {
+        // Air either side of the hairline: the two glyphs sat on top of each
+        // other (Marcello, 2026-11-21).
+        HStack(spacing: DSSpace.xs) {
+            half(left, index: 0)
+            Rectangle().fill(DSDock.stepLine)
+                .frame(width: DSSize.hairline, height: NotchContainerMetrics.roundIcon)
+            half(right, index: 1)
+        }
+        .notchGlass(in: Capsule())
+        .dsInspect("Split round button", "\(Int(NotchContainerMetrics.roundButton * 2)) × \(Int(NotchContainerMetrics.roundButton))")
+    }
+
+    private func half(_ half: Half, index: Int) -> some View {
+        let hover = hovered == index
+        return Button {
+            BarTipState.shared.clicked(half.label)
+            half.action()
+        } label: {
+            DockIcon(half.glyph, size: NotchContainerMetrics.roundIcon + 2)
+                .foregroundStyle(half.isOn ? half.onIcon : (hover ? DSDock.iconHover : half.iconColor))
+                .frame(width: NotchContainerMetrics.roundButton, height: NotchContainerMetrics.roundButton)
+                // Inset like the spaces' highlight (dockPadding), so the
+                // two circles side by side are one size (2026-11-24).
+                .background(Circle()
+                    .fill(half.isOn ? half.onTint.opacity(0.3) : (hover ? DSDock.rowHover : .clear))
+                    .padding(NotchContainerMetrics.dockPadding))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .onHover { hovered = $0 ? index : (hovered == index ? nil : hovered) }
+        .barTip(half.label, label: half.label, shortcut: half.shortcut)
+        .animation(Motion.tint, value: half.isOn)
+        .animation(Motion.hoverFade, value: hover)
+        .accessibilityLabel(half.label)
+        .accessibilityAddTraits(half.isOn ? .isSelected : [])
     }
 }
 
@@ -181,7 +251,9 @@ struct SpaceDock: View {
     }
     /// Where the highlight sits — parked on the last space in Notes.
     private var parkedID: UUID? { store.activeCollectionID }
-    private var inNotes: Bool { store.panelMode == .notes || store.panelMode == .calendar }
+    /// Notes or the Voice page: no space is "open", the highlight fades
+    /// (the first space stayed lit on Voice, 2026-11-24).
+    private var inNotes: Bool { [.notes, .calendar, .voice].contains(store.panelMode) }
 
     private var overflows: Bool { contentWidth > NotchContainerMetrics.dockMaxWidth }
 

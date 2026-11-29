@@ -72,6 +72,33 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
             let store = TodoStore.shared
             let lower = chars.lowercased()
 
+            // AI proposals are modal while up (AIProposals): ⏎ adds, Esc
+            // drops, ↑↓ Space ←→ edit.
+            // "Want notes and to-dos?": ⏎ starts the notetaker, Esc says no.
+            if MeetingRecorder.shared.offer != nil,
+               MeetingRecorder.shared.handleOfferKey(keyCode: keyCode) { return true }
+            // A dictation waiting for Copy: ⏎ copies, Esc dismisses.
+            if PushToTalkDictation.shared.handleReadyKey(keyCode: keyCode) { return true }
+            // The feature carousel: ← → ⏎ Esc, and nothing reaches the
+            // list hidden behind it.
+            if FeatureTour.shared.isPresented {
+                _ = FeatureTour.shared.handleKey(keyCode: keyCode)
+                return !cmd
+            }
+            if VoiceDictation.shared.isActive {
+                if cmd, shift, keyCode == 9 { VoiceDictation.shared.finish(); return true }
+                if VoiceDictation.shared.handleKey(keyCode: keyCode) { return true }
+            }
+            // ⇧⌘V — talk to Otto, from anywhere in a list.
+            if cmd, shift, !option, !control, keyCode == 9, VoiceDictation.isAvailable,
+               store.panelMode == .browsing {
+                VoiceDictation.shared.toggle()
+                return true
+            }
+            if AIProposals.shared.isActive {
+                if AIProposals.shared.handleKey(keyCode: keyCode, cmd: cmd, option: option) { return true }
+            }
+
             // A meeting alert owns ⌘↩ and S while it is up — the two keys its
             // card advertises. Neither was wired to the card itself: ⌘↩ fell
             // to whatever the list did with it (complete a focused to-do), and
@@ -170,6 +197,12 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
                         if lower == "c" { NotificationCenter.default.post(name: .meetingTaskCommand, object: "completed"); return true }
                         if lower == "u" { notes.undoMeetingLink(); return true }
                     }
+                    // R records from anywhere in the note but its text: the
+                    // button beside the title says so (2026-11-26).
+                    if lower == "r", !cmd, !control, !option, MeetingRecorder.isAvailable,
+                       !(NSApp.keyWindow?.firstResponder is NSTextView), let open = notes.openNote {
+                        MeetingRecorder.record(open); return true
+                    }
                     // A task draft/title is its own editor, not the note body.
                     if let responder = NSApp.keyWindow?.firstResponder as? NSTextView,
                        responder !== NoteEditorController.shared.textView { return false }
@@ -253,6 +286,8 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
             case .insights:
                 return handleInsights(cmd: cmd, shift: shift, option: option,
                                       control: control, keyCode: keyCode, lower: lower)
+            case .voice:
+                return VoiceSpace.shared.handleKey(keyCode: keyCode, cmd: cmd)
             case .browsing:
                 return handleBrowsing(store, cmd: cmd, shift: shift, option: option,
                                       control: control, chars: chars, keyCode: keyCode, lower: lower)
@@ -800,6 +835,11 @@ struct TodoBrowsingKeyHandler: NSViewRepresentable {
                     calendar.snooze(meeting)
                     return true
                 }
+            }
+            // ⌥⏎ — let the user's AI split the draft into sorted to-dos.
+            if option, !cmd, !control, keyCode == 36, draftHasCaret(),
+               AIProposals.shared.start(text: store.draftTitle) {
+                return true
             }
             if handleDraft(store, keyCode: keyCode) { return true }
 

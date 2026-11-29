@@ -37,7 +37,7 @@ struct DSMediaBanner<Media: View>: View {
     static var height: CGFloat { DSMediaBannerMetrics.height }
     static var mediaWidth: CGFloat { DSMediaBannerMetrics.mediaWidth }
 
-    var body: some View { inspectedBody }
+    var body: some View { inspectedBody.dsInspect("Media banner", "\(Int(Self.height)) high · media \(Int(Self.mediaWidth)) · radius \(Int(DSRadius.menu))") }
 
     private var inspectedBody: some View {
         let shape = DSShape.squircle(DSRadius.menu)

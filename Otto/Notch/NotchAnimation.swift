@@ -123,6 +123,9 @@ enum Motion {
 
     /// What every token collapses to when the user has asked for less.
     static let fade = Animation.easeOut(duration: 0.12)
+    /// How long a page waits for the one it replaces to fade (`fade`) before
+    /// coming in: a hand-off, never an overlap.
+    static let handoff: Double = 0.1
 
     static var contentHug: Animation { isReduced ? fade : NotchAnimation.contentHug }
     static var hintFade: Animation   { isReduced ? fade : NotchAnimation.hintFade }
@@ -140,10 +143,33 @@ enum Motion {
     /// Colour is not physical, so this is a curve, not a spring.
     static var tint: Animation       { isReduced ? fade : .easeInOut(duration: 0.2) }
 
+    /// Something alive and ongoing — the recording dot breathing. Nil under
+    /// Reduce Motion: the dot then simply stays lit.
+    static var breathe: Animation? {
+        isReduced ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: true)
+    }
+
     /// A progress bar that cannot say how far it is: its segment sweeping
     /// across. Nil under Reduce Motion: the bar then stays still, half full.
     static var sweep: Animation? {
         isReduced ? nil : .easeInOut(duration: 1.2).repeatForever(autoreverses: false)
+    }
+
+    /// A thumb landing on a new choice — the segmented control — with the
+    /// small overshoot iOS gives it.
+    static var snap: Animation       { isReduced ? fade : .spring(duration: 0.42, bounce: 0.32) }
+
+    /// An icon swapping for another with a little pop: Copy → ✓.
+    static var pop: Animation        { isReduced ? fade : .spring(duration: 0.32, bounce: 0.4) }
+    /// One shape becoming another (Otto's eyes into the connected check):
+    /// slow enough to read as the same thing changing, a touch of settle.
+    static var morph: Animation      { isReduced ? fade : .spring(duration: 0.55, bounce: 0.18) }
+    /// A stroke drawing itself (the check), decelerating to its end.
+    static var draw: Animation       { isReduced ? fade : .easeOut(duration: 0.32) }
+
+    /// A spinner's turn, forever. Nil under Reduce Motion: it holds still.
+    static var spin: Animation? {
+        isReduced ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false)
     }
 
     /// A menu or popover opening/closing in place.

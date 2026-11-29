@@ -65,6 +65,10 @@ enum Icons {
         "video.fill": "video",
         "wind": "wind",
         "xmark": "x",
+        "mic": "mic",
+        "return": "corner-down-left",
+        // A filled square in Lucide's frame: "stop" reads filled everywhere.
+        "stop.fill": "square-stop",
         "xmark.circle.fill": "circle-x",
     ]
 
@@ -100,7 +104,9 @@ struct OttoIcon: View {
         self.pointSize = pointSize
     }
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("Icon", "\(symbol) · \(Int(pointSize)) pt") }
+
+    @ViewBuilder private var inspectedBody: some View {
         if let name = Icons.assetName(for: symbol) {
             Image(name)
                 .renderingMode(.template)
@@ -145,6 +151,11 @@ enum DockGlyph: String {
     case duplicate = "copy-01"
     case textStyle = "text-bold"
     case link = "link-04"
+    case mic = "mic-01"
+    /// The Voice page (meetings + dictations): a speech bubble with a voice
+    /// in it — not the first row's mic, not a recording waveform
+    /// (Marcello, 2026-11-21).
+    case voice = "voice"
 }
 
 struct DockIcon: View {

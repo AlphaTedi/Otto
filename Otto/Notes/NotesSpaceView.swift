@@ -32,15 +32,15 @@ import AppKit
 /// through SwiftUI at all. Same route here.
 ///
 /// It also carries hover, so the row can light up under the pointer.
-private struct RowClickCatcher: NSViewRepresentable {
+struct RowClickCatcher: NSViewRepresentable {
     let onClick: () -> Void
     let onHover: (Bool) -> Void
     /// Screen-space pointer Y and the vertical distance dragged so far.
-    let onDrag: (CGFloat, CGFloat) -> Void
-    let onDragEnd: () -> Void
+    var onDrag: (CGFloat, CGFloat) -> Void = { _, _ in }
+    var onDragEnd: () -> Void = {}
     /// This row's rect in SCREEN coordinates, so the drag can work out which
     /// gap the pointer is over.
-    let onFrame: (CGRect) -> Void
+    var onFrame: (CGRect) -> Void = { _ in }
     /// The B3 dock: a right-click opens the note menu…
     var onRightClick: (() -> Void)? = nil
     /// …and a two-finger sideways swipe slides the row (finger travel, + is
@@ -1019,7 +1019,7 @@ private struct NoteEntryRow: View {
                 Text(Self.stamp(note.updatedAt))
                     // The system face, like every other date in the app
                     // (2026-09-25 spec: monospace is for code only).
-                    .font(.system(size: 12))
+                    .font(DSType.stamp)
                     .foregroundStyle(usesDock ? DSDock.text3 : DSColor.textHint)
                     .fixedSize()
                     .opacity(showsActions ? 0 : 1)
@@ -1170,7 +1170,13 @@ private struct NoteDetailView: View {
                 // old well-shaped title bar is not drawn as well.
                 contextBar
             }
-            if note.meetingContext != nil { MeetingContextControls(note: note) }
+            if note.meetingContext != nil {
+                // The dock: Record sits beside the title and the meeting's
+                // to-dos are in its summary; Previous and Link are gone
+                // (Marcello, 2026-11-26).
+                if !usesDock { MeetingContextControls(note: note) }
+                if usesDock { MeetingAIScroll(note: note) } else { MeetingAIBlock(note: note) }
+            }
             if vault.mirrorError {
                 Text(L10n.t("meeting.mirrorFailed")).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary).padding(.horizontal, 22)
             }
@@ -1219,7 +1225,7 @@ private struct NoteDetailView: View {
                     }
                 )
 
-            if note.meetingContext != nil && editor.pickerTarget == nil { MeetingTasksView(note: note) }
+            if note.meetingContext != nil && editor.pickerTarget == nil && !usesDock { MeetingTasksView(note: note) }
             if let target = editor.pickerTarget {
                 ActionPicker(phrase: target.phrase, dueDate: ActionItemDetector.dueDate(in: target.phrase)) { collectionID in
                     store.createTodo(from: target.phrase, in: collectionID, note: note.id)

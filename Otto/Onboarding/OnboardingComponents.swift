@@ -123,6 +123,8 @@ struct OttoButton: View {
     var size: Size = .regular
     var isEnabled = true
     var isLoading = false
+    /// False: words only, no keycap (the AI step's Connect / Use).
+    var showsKey = true
     /// Spoken with the label, since the keycap itself is hidden (§8).
     var shortcutDescription: String? = nil
     let action: () -> Void
@@ -171,12 +173,14 @@ struct OttoButton: View {
             }
             .obFont(regular ? 13 : 11.5, 600)
             .foregroundStyle(foreground(p))
-            KeyCap(key, context: regular ? (isEnabled ? .inButton : .inButtonDisabled)
-                                         : (isEnabled ? .small : .smallDisabled))
+            if showsKey {
+                KeyCap(key, context: regular ? (isEnabled ? .inButton : .inButtonDisabled)
+                                             : (isEnabled ? .small : .smallDisabled))
+            }
         }
         // 14 / 5: the gap around the keycap is the same on every side.
         .padding(.leading, regular ? 14 : 10)
-        .padding(.trailing, regular ? 5 : 3)
+        .padding(.trailing, showsKey ? (regular ? 5 : 3) : (regular ? 14 : 10))
         .frame(height: height)
         .background(
             ZStack {
@@ -293,7 +297,7 @@ struct OBDiscoverStepper: View {
     var body: some View {
         withPalette { p in
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(DiscoverItem.allCases, id: \.self) { item in
+                ForEach(DiscoverItem.shown, id: \.self) { item in
                     Button { select(item) } label: { row(item, p) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L10n.t("ob.discover.\(item)"))

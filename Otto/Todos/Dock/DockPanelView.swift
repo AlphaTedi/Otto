@@ -79,8 +79,15 @@ struct DockPanelView: View {
             switch store.panelMode {
             case .browsing:
                 VStack(alignment: .leading, spacing: 0) {
-                    DockTodoFirstRow()
-                        .notchEntry(index: 0)
+                    // The row and its suggestions, one box while they are up.
+                    VStack(alignment: .leading, spacing: 0) {
+                        DockTodoFirstRow()
+                            .notchEntry(index: 0)
+                        AIDraftExtras(boxed: true, rowInset: NotchContainerMetrics.contentInFrame
+                                                      - NotchContainerMetrics.highlightInFrame)
+                            .padding(.horizontal, NotchContainerMetrics.highlightInFrame)
+                    }
+                    .modifier(AIDraftBox(inset: NotchContainerMetrics.highlightInFrame))
                     TodoBrowsingView()
                 }
                 .transition(.sectionSwap)
@@ -91,6 +98,10 @@ struct DockPanelView: View {
                     .transition(.sectionSwap)
             case .insights:
                 InsightsView()
+                    .transition(.sectionSwap)
+            case .voice:
+                // Meeting notes and dictations (Notes | Voice, right half).
+                VoiceSpaceView()
                     .transition(.sectionSwap)
             case .newCategory:
                 CategoryFormView()

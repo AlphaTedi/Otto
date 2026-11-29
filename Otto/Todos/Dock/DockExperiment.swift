@@ -83,7 +83,15 @@ enum NotchContainerMetrics {
     /// place the panel does not hug its content (principle 2's exception,
     /// Marcello, 2026-10-14). One constant, so it can be tuned. 560 → 470 in
     /// the final flow.
-    static let panelHeight: CGFloat = 470
+    static var panelHeight: CGFloat { DSTweak.v("notch.panelHeight", 470) }
+    /// The notch holding only the notetaker offer (MeetingRecorder.offer).
+    static let offerHeight: CGFloat = notchZone + 76
+    /// The notch holding only a meeting's alert card (Marcello, 2026-11-29:
+    /// the alert opened the whole notch with the card under it).
+    static let alertHeight: CGFloat = notchZone + 84
+    /// …and only as wide as that card: the full notch read too wide for one
+    /// line and two buttons (Marcello, 2026-11-13).
+    static let offerWidth: CGFloat = 500
     /// The top band left pure black, from the screen's edge.
     /// 44 in the final flow; 50 for more air under the notch (2026-10-17).
     static let notchZone: CGFloat = 50
@@ -126,9 +134,9 @@ enum NotchContainerMetrics {
     @MainActor static var contentInFrame: CGFloat { contentInset - frameInset }
     @MainActor static var barInFrame: CGFloat { barInset - frameInset }
 
-    static let rowMinHeight: CGFloat = 38
+    static var rowMinHeight: CGFloat { DSTweak.v("notch.rowMinHeight", 38) }
     /// Checkbox 18 + 12: the text column at 60.
-    static let rowGap: CGFloat = 12
+    static var rowGap: CGFloat { DSTweak.v("notch.rowGap", 12) }
     static let box: CGFloat = DSSize.box
     static let boxRadius: CGFloat = DSRadius.keycap
     static let boxStroke: CGFloat = 2
@@ -152,7 +160,7 @@ enum NotchContainerMetrics {
     static let roundIcon: CGFloat = 16
 
     // Dock
-    static let dockItem: CGFloat = 30
+    static var dockItem: CGFloat { DSTweak.v("notch.dockItem", 30) }
     /// 4: the dock is then 38 tall, the round buttons' height, so their tops
     /// — where the tooltips hang from — are one line.
     static let dockPadding: CGFloat = 4

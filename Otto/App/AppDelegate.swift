@@ -92,7 +92,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Setup hotkey manager
         hotkeyManager = HotkeyManager.shared
         hotkeyManager?.start()
-
+        // AI powers: notice calls to offer the notetaker (it idles while the
+        // experiment is off).
+        CallDetector.shared.start()
+        // Dictation anywhere: the held key (needs Input Monitoring).
+        PushToTalkDictation.shared.configure()
         #if DEBUG
         // Scriptable side door for agent/CI verification (see DebugDriver).
         DebugDriver.install()
@@ -125,6 +129,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         MainActor.assumeIsolated {
             Self.hideContextWindow()
+            // Back from signing in to an AI tool, or after a while away.
+            if AIExperiment.isOn { AIConnection.shared.refreshIfStale() }
+            // A permission granted in System Settings takes effect on return.
+            PushToTalkDictation.shared.configure()
             guard NSApp.activationPolicy() == .regular,
                   NotchController.shared.state != .expanded else { return }
             let windowUp = NSApp.windows.contains {

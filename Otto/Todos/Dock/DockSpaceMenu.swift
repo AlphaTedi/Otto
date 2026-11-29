@@ -173,6 +173,11 @@ final class DockState: ObservableObject {
 
     func swipeDelete(_ id: UUID) {
         withAnimation(Self.settle) { swipeOffset = 0; swipedNoteID = nil }
+        // The same swipe serves the Voice page's dictations (2026-11-21).
+        if TranscriptStore.shared.items.contains(where: { $0.id == id }) {
+            TranscriptStore.shared.delete(id)   // ⌘Z, five seconds
+            return
+        }
         NotesStore.shared.delete(id)   // ⌘Z brings it back for five seconds
     }
 

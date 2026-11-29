@@ -93,6 +93,33 @@ enum NotchPresenceState: Equatable {
     case resting
     /// Something with a start time close enough to be worth surfacing.
     case countdown(Countdown)
+    /// A meeting is being recorded (MeetingRecorder): a red dot and the
+    /// running time, over anything else — you must always see that Otto is
+    /// listening.
+    case recording(since: Date)
+    /// The recording has stopped and the transcript and summary are being
+    /// written: "Transcribing", with Otto's eyes moving.
+    case wrappingUp
+    /// Push-to-talk is recording (PushToTalkDictation): the dot and the real
+    /// input levels.
+    case dictating
+    /// Push-to-talk locked by a double tap: a band under the housing with ✕,
+    /// the levels and ✓.
+    case dictatingLocked
+    /// A short word in the band: nothing heard, the mic is busy…
+    case notice(String)
+    /// Push-to-talk heard nothing: Otto's eyes peek out under the housing.
+    case nothingHeard
+
+    /// Recording or wrapping up: the closed notch grows a band below the
+    /// camera housing to show it (NotchActivityView), whatever the presence
+    /// setting says — Otto listening must never be invisible.
+    var isActivity: Bool {
+        switch self {
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard: return true
+        default: return false
+        }
+    }
 
     struct Countdown: Equatable {
         /// nil for a plain to-do — nothing hosts it.
@@ -175,6 +202,28 @@ final class NotchPresence: ObservableObject {
             return
         }
         #endif
+        if let since = MeetingRecorder.shared.startedAt {
+            let next = NotchPresenceState.recording(since: since)
+            if next != state { withAnimation(NotchAnimation.contentHug) { state = next } }
+            return
+        }
+        if MeetingRecorder.shared.isWrappingUp {
+            if state != .wrappingUp { withAnimation(NotchAnimation.contentHug) { state = .wrappingUp } }
+            return
+        }
+        // Push-to-talk, after a meeting (which always wins the band).
+        let dictation: NotchPresenceState?
+        switch PushToTalkDictation.shared.phase {
+        case .recording: dictation = PushToTalkDictation.shared.isLocked ? .dictatingLocked : .dictating
+        case .transcribing: dictation = .wrappingUp
+        case .notice(let text): dictation = .notice(text)
+        case .nothingHeard: dictation = .nothingHeard
+        case .idle, .ready: dictation = nil
+        }
+        if let dictation {
+            if state != dictation { withAnimation(NotchAnimation.contentHug) { state = dictation } }
+            return
+        }
         let calendar = CalendarStore.shared
         var best: NotchPresenceState.Countdown?
 
@@ -217,6 +266,13 @@ extension NotchPresenceState {
     var debugDescription: String {
         switch self {
         case .resting: return "resting"
+        case .recording(let since):
+            return "recording(since=\(since))"
+        case .wrappingUp: return "wrappingUp"
+        case .dictating: return "dictating"
+        case .dictatingLocked: return "dictatingLocked"
+        case .notice(let text): return "notice(\(text))"
+        case .nothingHeard: return "nothingHeard"
         case .countdown(let c):
             return "countdown(platform=\(c.platform.map(String.init(describing:)) ?? "todo") "
                  + "label='\(c.label)' minutes=\(c.minutes))"
@@ -271,6 +327,9 @@ struct NotchPresenceView: View {
         switch state {
         case .resting:
             EmptyView()
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard:
+            // Drawn in the band below instead (NotchActivityView).
+            EmptyView()
         case .countdown(let countdown):
             if let platform = countdown.platform, let brand = platform.brandName {
                 // The platform's own mark, the one the meeting card wears
@@ -297,6 +356,8 @@ struct NotchPresenceView: View {
             // Never rendered — NotchShapeView refuses to show the indicator at
             // all while resting, so the closed notch matches the hardware.
             EmptyView()
+        case .recording, .wrappingUp, .dictating, .dictatingLocked, .notice, .nothingHeard:
+            EmptyView()
         case .countdown(let countdown):
             // On the TEXT's baseline, not centred on its box: the box includes
             // the descender, which left the dot sitting low beside "now".
@@ -318,5 +379,326 @@ struct NotchPresenceView: View {
             }
             .transition(.opacity)
         }
+    }
+}
+
+/// What the closed notch shows while Otto listens (Marcello, 2026-11-15):
+///
+///   • recording, dictating, transcribing → two slim WINGS either side of
+///     the camera housing, no added height: the red dot on the left; on the
+///     right a few small bars (the real voice for push-to-talk), or Otto's
+///     eyes while the words are written up;
+///   • a short notice ("Nothing heard") → a band under the housing, the
+///     notch's own width — words need the room.
+struct NotchActivityView: View {
+    let state: NotchPresenceState
+    /// The camera housing's width, which the wings flank.
+    var notchWidth: CGFloat = 0
+    /// The silhouette's bottom corner radius, for controls concentric with it.
+    var cornerRadius: CGFloat = DSRadius.control
+
+    /// The band's height under the housing (notices, the locked dictation).
+    static let bandHeight: CGFloat = DSSize.controlLG
+
+    /// "Nothing heard" is taller: the eyes' lower half, then the words.
+    static func bandHeight(for state: NotchPresenceState) -> CGFloat {
+        state == .nothingHeard ? NothingHeardEyes.height : bandHeight
+    }
+    /// Each wing beside the housing: just the dot or the bars, close to the
+    /// housing, with a few points to the outer edge (Marcello, 2026-11-15 —
+    /// 36 left a gap, 24 touched the edge).
+    static let wingWidth: CGFloat = DSSize.controlSM
+
+    /// Notices and a locked dictation take the band; the rest, the wings.
+    static func usesBand(_ state: NotchPresenceState) -> Bool {
+        switch state {
+        case .notice, .dictatingLocked, .nothingHeard: return true
+        default: return false
+        }
+    }
+
+    /// How much wider than the housing the silhouette grows.
+    static func extraWidth(for state: NotchPresenceState) -> CGFloat {
+        usesBand(state) ? bandOutset * 2 : wingWidth(for: state) * 2
+    }
+
+    /// Every wing state is the same width: the spinner takes the dot's own
+    /// place, at the dot's scale (Marcello, 2026-11-26 — a wider wing and a
+    /// bigger spinner still reached under the camera housing).
+    static func wingWidth(for state: NotchPresenceState) -> CGFloat { wingWidth }
+
+    /// How far the band reaches past the housing on each side: at exactly
+    /// its width the hardware's own rounded corners showed as a step above
+    /// a narrower band (Marcello, 2026-11-16).
+    static let bandOutset: CGFloat = DSSpace.s
+
+    var body: some View {
+        Group {
+            if state == .dictatingLocked {
+                LockedDictationBar(outerRadius: cornerRadius)
+                    .frame(height: Self.bandHeight)
+            } else if state == .nothingHeard {
+                NothingHeardEyes()
+                    .frame(height: NothingHeardEyes.height)
+            } else if case .notice(let text) = state {
+                Text(text)
+                    .font(DSType.label)
+                    .foregroundStyle(DSColor.onNotchSurface)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, DSSpace.l)
+                    .frame(height: Self.bandHeight)
+            } else {
+                HStack(spacing: 0) {
+                    leading.frame(width: Self.wingWidth(for: state))
+                    Color.clear.frame(width: notchWidth)
+                    trailing.frame(width: Self.wingWidth(for: state))
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .transition(.opacity)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var leading: some View {
+        if state == .wrappingUp {
+            PupilSpinner()
+                .accessibilityLabel(L10n.t("presence.transcribing"))
+        } else {
+            DSRecordingDot()
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch state {
+        case .wrappingUp:
+            // Not EmptyView: a frame on it takes no room, the row lost this
+            // wing and the spinner slid 14 pt in, under the housing.
+            Color.clear
+        case .dictating:
+            DictationLevels()
+        default:
+            DSLiveWaveform(bars: 4, tint: DSColor.onNotchSurface.opacity(0.6), height: DSSpace.l)
+                .fixedSize()
+        }
+    }
+}
+
+/// Nothing was heard (Marcello, 2026-11-24): the words stay, and above them
+/// Otto peeks out of the notch — the empty state's peeking logo upside down.
+/// The logo is large and its top half stays hidden under the housing; the
+/// lower halves of the eyes show, the pupils looking around. It slides down
+/// on arrival; the band closing takes it back up.
+struct NothingHeardEyes: View {
+    @State private var out = false
+
+    /// One eye; their lower halves show below the housing.
+    private static let eye: CGFloat = DSSpace.xxl + DSSpace.xs
+    private static var peek: CGFloat { eye / 2 }
+    /// The band: the peek, air, the words, air below (2026-11-24: the words
+    /// sat on the notch's edge and the eyes on the words).
+    static var height: CGFloat { peek + DSSpace.l + DSSpace.xl + DSSpace.l + DSSpace.xl }
+
+    var body: some View {
+        VStack(spacing: DSSpace.l) {
+            OttoPeekingEyes(size: Self.eye)
+                // The upper half above the band, under the housing; sliding
+                // down from fully hidden.
+                .frame(height: Self.peek, alignment: .bottom)
+                .offset(y: out ? 0 : -Self.eye)
+            Text(L10n.t("voice.err.nothingHeard.short"))
+                .font(DSType.label)
+                .foregroundStyle(DSColor.onNotchSurface)
+                .lineLimit(1)
+        }
+        .padding(.bottom, DSSpace.l + DSSpace.xs)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onAppear { withAnimation(Motion.snap) { out = true } }
+    }
+}
+
+/// Just Otto's two eyes — the logo's "o"s, white with dark pupils — looking
+/// down and around. Under Reduce Motion they hold, looking down.
+private struct OttoPeekingEyes: View {
+    let size: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(paused: Motion.isReduced)) { context in
+            let t = Motion.isReduced ? 0 : context.date.timeIntervalSinceReferenceDate
+            Canvas { gc, canvas in
+                let r = size / 2
+                let pupil = r * 57.48 / 158.88
+                // Down, wandering side to side; the same look in both eyes.
+                let dx = (sin(t * 1.1) * 0.45 + sin(t * 2.9) * 0.07) * (r - pupil)
+                let dy = (0.42 + sin(t * 0.8) * 0.12) * (r - pupil)
+                for cx in [r, canvas.width - r] {
+                    gc.fill(Path(ellipseIn: CGRect(x: cx - r, y: 0, width: size, height: size)),
+                            with: .color(DSColor.onNotchSurface))
+                    gc.fill(Path(ellipseIn: CGRect(x: cx + dx - pupil, y: r + dy - pupil,
+                                                   width: pupil * 2, height: pupil * 2)),
+                            with: .color(DSColor.notchSurface))
+                }
+            }
+        }
+        .frame(width: size * 2 + DSSpace.m, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Transcribing (Marcello, 2026-11-24): Otto's logo for a beat; the letters
+/// go and only the two pupils stay; they slide together onto a ring and
+/// become an arc spinner (loading-ui's "arc"), turning until it is done.
+private struct PupilSpinner: View {
+    /// 0 the logo · 1 just the pupils · 2 the arc
+    @State private var stage = 0
+    @State private var turn = false
+
+    /// The recording dot's footprint, a little more for the ring to read.
+    private static let size: CGFloat = DSSpace.xl
+    private static let line: CGFloat = 1.5
+    /// The logo at this height is as wide as the wing allows around the dot's
+    /// place; it leaves exactly the two pupils' spacing.
+    private static let logoHeight: CGFloat = DSSpace.m
+    private static var pupilGap: CGFloat { logoHeight * 971 / 473 * (837.043 - 183.8) / 971 }
+    private static var pupil: CGFloat { logoHeight * 2 * 57.48 / 473 }
+
+    var body: some View {
+        ZStack {
+            OttoEyesLogo(color: DSColor.onNotchSurface, isAnimating: false)
+                .frame(height: Self.logoHeight)
+                .opacity(stage == 0 ? 1 : 0)
+            // The pupils, white now the letters are gone; together onto the ring.
+            ForEach([-1.0, 1.0], id: \.self) { side in
+                Circle()
+                    .fill(DSColor.onNotchSurface)
+                    .frame(width: Self.pupil, height: Self.pupil)
+                    .offset(x: stage == 2 ? side * Self.size / 2 : side * Self.pupilGap / 2,
+                            y: Self.logoHeight * (253.884 - 236.5) / 473)
+                    .opacity(stage == 1 ? 1 : 0)
+            }
+            Circle()
+                .stroke(DSColor.onNotchSurface.opacity(0.18), lineWidth: Self.line)
+                .opacity(stage == 2 ? 1 : 0)
+            Circle()
+                .trim(from: 0, to: stage == 2 ? 0.3 : 0.02)
+                .stroke(DSColor.onNotchSurface, style: StrokeStyle(lineWidth: Self.line, lineCap: .round))
+                .rotationEffect(.degrees(turn ? 360 : 0))
+                .opacity(stage == 2 ? 1 : 0)
+        }
+        .frame(width: Self.size, height: Self.size)
+        .task {
+            guard !Motion.isReduced else { stage = 2; return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            withAnimation(Motion.appear) { stage = 1 }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            withAnimation(Motion.snap) { stage = 2 }
+            if let spin = Motion.spin { withAnimation(spin) { turn = true } }
+        }
+    }
+}
+
+/// A locked dictation's band (Marcello, 2026-11-15): ✕ on the left, the
+/// live levels in the middle, ✓ in white on the right. Drawn only — the
+/// clicks are read by NotchController against each half, because the closed
+/// notch never activates and a SwiftUI button there would need two clicks.
+/// The locked dictation with the notch open: the band, come off the notch,
+/// as a pill under it — the same ✕, levels and ✓, here real buttons (the
+/// open notch takes clicks). Fn still ends it, Esc on Fn's tap cancels.
+struct LockedDictationPill: View {
+    let width: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: NotchActivityView.bandHeight / 2, style: .continuous)
+        LockedDictationBar(outerRadius: NotchActivityView.bandHeight / 2,
+                           onCancel: { PushToTalkDictation.shared.cancel() },
+                           onEnd: { PushToTalkDictation.shared.end() })
+            .frame(width: width, height: NotchActivityView.bandHeight)
+            .background(shape.fill(DSColor.notchSurface))
+            .overlay(shape.strokeBorder(DSColor.onNotchSurface.opacity(0.08), lineWidth: DSSize.hairline))
+            .shadow(color: DSColor.shadowStrong, radius: DSSpace.xl, y: DSSpace.m)
+    }
+}
+
+struct LockedDictationBar: View {
+    /// The notch's bottom corner radius.
+    let outerRadius: CGFloat
+    /// Set when the keys are real buttons (the pill); the closed notch's
+    /// clicks are read by NotchController instead.
+    var onCancel: (() -> Void)? = nil
+    var onEnd: (() -> Void)? = nil
+    @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
+
+    /// A keycap-sized key, as on "Add 3 to-dos ⌘ ↩" (Marcello, 2026-11-16).
+    private static let side: CGFloat = DSSize.controlXS - DSSpace.xs
+    /// Equal on the bottom and the sides, so each button's corner is
+    /// concentric with the notch's: radius = outer − inset (Marcello,
+    /// 2026-11-15 — round and edge-tight read wrong).
+    private static var inset: CGFloat { (NotchActivityView.bandHeight - side) / 2 }
+    private var radius: CGFloat { max(DSRadius.keycap, outerRadius - Self.inset) }
+
+    var body: some View {
+        HStack(spacing: DSSpace.l) {
+            pressable(key("xmark", fill: DSColor.onNotchSurface.opacity(0.22), glyph: DSColor.onNotchSurface),
+                      action: onCancel, tip: L10n.t("voice.close"))
+            DSWaveform(levels: transcriber.levels, tint: DSColor.onNotchSurface)
+                .frame(maxWidth: .infinity)
+                .frame(height: DSSpace.xxl)
+            pressable(key("checkmark", fill: DSColor.onNotchSurface, glyph: DSColor.notchSurface),
+                      action: onEnd, tip: L10n.t("dictation.finish"))
+        }
+        .padding(.horizontal, Self.inset)
+    }
+
+    @ViewBuilder
+    private func pressable(_ view: some View, action: (() -> Void)?, tip: String) -> some View {
+        if let action {
+            Button(action: action) { view }
+                .buttonStyle(DSPressStyle())
+                .ottoTooltip(tip)
+        } else {
+            view.accessibilityLabel(tip)
+        }
+    }
+
+    private func key(_ symbol: String, fill: Color, glyph: Color) -> some View {
+        OttoIcon(symbol, pointSize: 9)
+            .foregroundStyle(glyph)
+            .frame(width: Self.side, height: Self.side)
+            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
+    }
+}
+
+/// Push-to-talk's few bars: the recorder's last few levels, flat until you
+/// speak — never a pulse, which looked like voice before any. Shaped so a
+/// normal voice already fills most of the height (Marcello, 2026-11-15):
+/// a small gate keeps room noise flat, a square root lifts the quiet end.
+private struct DictationLevels: View {
+    @ObservedObject private var transcriber = PushToTalkDictation.shared.transcriber
+
+    /// Middle bars reach highest, like a small equaliser.
+    private static let weights: [CGFloat] = [0.7, 1, 0.85, 0.6]
+    private static let barWidth: CGFloat = 2.5
+    private static let gate: CGFloat = 0.08
+
+    var body: some View {
+        let recent = Array(transcriber.levels.suffix(Self.weights.count))
+        let padded = Array(repeating: CGFloat(0), count: Self.weights.count - recent.count) + recent
+        HStack(spacing: DSSpace.xxs) {
+            ForEach(Self.weights.indices, id: \.self) { i in
+                Capsule()
+                    .fill(DSColor.onNotchSurface.opacity(0.6))
+                    .frame(width: Self.barWidth,
+                           height: Self.barWidth + (DSSpace.l - Self.barWidth) * Self.shape(padded[i]) * Self.weights[i])
+            }
+        }
+        .frame(height: DSSpace.l)
+        .animation(Motion.press, value: transcriber.levels.count)
+    }
+
+    private static func shape(_ level: CGFloat) -> CGFloat {
+        let open = max(0, level - gate) / (1 - gate)
+        return min(1, open.squareRoot() * 1.5)
     }
 }

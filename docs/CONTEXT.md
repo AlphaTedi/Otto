@@ -1358,3 +1358,104 @@ notes and an editor with no top bar.
   layout at 0.72 (`StyleMetrics`), one row pitch from the input down, boxes in
   the section colour, one plain to-do and one with steps. The floating note
   bar's hover is a circle, concentric with its capsule.
+
+- **2026-11-08 — AI powers on the user's own plan (branch `ai-experiments`).**
+  Modelled on Current.app: Otto runs the user's own Claude Code or Codex CLI
+  headless (empty folder, no tools, JSON schema out) and never touches a
+  credential — sign-in is the tool's own login, in Terminal. Speech will be
+  transcribed on the Mac. Anthropic does not allow third-party apps to offer
+  Claude.ai login; running the user's unmodified CLI is the same grey zone
+  Current is in, chosen knowingly. OpenAI's "Sign in with ChatGPT" for
+  open-source apps is the clean fallback. Debug/Lab switch `AIExperiment`.
+  Measured: Codex extracts four to-dos with sections and dates in ~6 s
+  (~24k tokens of the plan, mostly its own system prompt). `claude auth status`
+  can say signed in while the session has expired: a run's auth failure
+  marks the engine signed out.
+- Same day: ⌥⏎ in the first row sends the draft to the engine; the answer
+  comes back as PROPOSALS under the row (AIProposals): ⏎ adds them all, Space
+  leaves one out, ←/→ changes its section, Esc gives the text back. The
+  instructions carry the next 14 days spelled out: left to count, the model
+  turned "Friday" into Saturday.
+- Same day: the mic. In the first row's trailing slot while it is empty, or
+  ⇧⌘V; ⏎ ends it, Esc drops it. On-device SFSpeechRecognizer (the shelved
+  VoiceTranscriber, back from aab586f^), in the language the person SPEAKS —
+  the first preferred language with an on-device model — not the app's. With
+  AI on the words become proposals; without, they land in the row as text.
+  The audio-input entitlement and both usage strings are back, and
+  release.sh requires the entitlement again.
+- Same day: dictation came out wrong because Marcello's Mac lists en-US
+  first and he speaks Italian — "the first preferred language" picked
+  English. The spoken language is now a choice (Settings › AI › Voice, and ⇥
+  while listening, shown in the card), and ⏎ waits up to 2 s for the
+  recognizer's FINAL result instead of taking the last partial one.
+- Same day: meeting transcript. "Record" in a meeting note's controls (R from
+  them) transcribes the microphone ("Me") and, on macOS 14.2+, the call's
+  audio through a Core Audio process tap ("Others"), both on device, rolling
+  to a fresh recognition task every 50 s. Stop writes a timed transcript to
+  the note's own `transcript` field and, with AI on, a summary + decisions to
+  `digest` — beside the body, never in it, because the open editor owns the
+  body and would overwrite an outside write. Action items come back as
+  proposals; ⏎ adds them as the meeting's tasks via addMeetingItem, linked to
+  the phrase they came from. Both fields are in the Markdown mirror. The AI
+  must be told to write to-dos in the meeting's language: left alone it
+  summarised in Italian and titled the to-dos in English.
+- Same day: the notetaker offers itself (Marcello, after Wispr Flow's "Want
+  notes and to-dos?"). CallDetector polls Core Audio every 2 s for processes
+  with mic input (macOS 14.2+); a meeting app or browser holding it 4 s opens
+  the notch with "Start notetaker / Not now" where the meeting card stands
+  (⏎ / Esc). Start uses the calendar's meeting if one is on now, else a
+  meeting note of its own ("Call · Arc · 20:56"), and records. An ALLOWLIST,
+  compared without case: dictation apps (Wispr Flow) use the mic in bursts,
+  and Arc reports itself as "company.thebrowser.Browser" with helpers in
+  lower case. One offer per call; another only after 20 s of mic silence.
+- Same day: the offer opens the notch to just its card (offerHeight), no list
+  and no bar. "Crash" on Start notetaker was not a crash: creating the
+  process tap is where macOS asks for System Audio Recording, and it blocked
+  the main thread under the dialog; granting it then made macOS quit and
+  reopen the app (SIGTERM at 21:07:50, relaunch at 21:07:57, no crash
+  report). The tap is now created off the main thread, and the detector's
+  Core Audio queries too. Expect the quit-and-reopen once, on the first grant.
+- Same day: while a meeting records, the closed notch shows a breathing red
+  dot and the running time in the countdown's slots (NotchPresenceState
+  .recording), over any countdown and whatever the presence setting says —
+  Otto listening must never be invisible.
+- 2026-11-09: dictation writes straight into the first row (no listening
+  card): one line that keeps the latest words in view, the language in the
+  placeholder until words arrive. Stop turns the mic into a spinner while the
+  final words land and, with AI, while they are sorted — no "Sorting with…"
+  card; the proposals appear when ready. ↵ hides while the mic is busy, and
+  Esc puts the row back as it was. The listening card survives only for an
+  error (permission, no on-device model).
+- Same day: no language to pick. The microphone feeds one on-device
+  recognizer per language the person uses (preferred languages + Italian and
+  English, max 3); the row shows the candidate that reads most like its own
+  language (NLLanguageRecognizer fit × words heard). Checked headlessly in
+  Otto Lab by feeding `say` audio through the same pipeline (dial kit
+  "voice-file"): Italian chose it-IT, English chose en-US. Recognition errors
+  are no longer dropped — the first version swallowed them, so a failing
+  recognizer left the row empty with no reason; they now show under the row
+  and log to com.notchsnap.app/voice (buffers, results, errors).
+- Same day, third version of dictation (Marcello: Italian not understood,
+  English patchy, Stop slow). Nothing is transcribed live any more: the row
+  becomes a recorder (✕ discard · DSWaveform · ■ stop) and the recording is
+  transcribed whole on Stop with macOS 26's SpeechAnalyzer, every candidate
+  language in parallel (0.2–0.7 s a sentence, far more accurate than live
+  SFSpeech; older macOS falls back to SFSpeech on the file). One real cause
+  of the bad Italian: the Mac's second language is "it-NL", a region with no
+  speech model, so Italian was never tried — each language now maps to its
+  closest model (it-IT). Stop puts the text in the row at once; suggestions
+  come after, Apple's on-device model first (1.3 s warm, prewarmed while
+  talking) and the user's CLI only as fallback (6–10 s). Row and suggestions
+  share one box: ⏎ keeps the row as one to-do, ⌘⏎ (or "Add N to-dos") adds
+  the ticked suggestions and clears the row, ↓ steps into them.
+- 2026-11-12: Otto Lab review toolbar (Marcello, after Figma's bottom bar,
+  Agentation and DialKit). SwiftUI's accessibility tree only exposed a few
+  AppKit text views, so components report themselves instead
+  (`.dsInspect`): the inspector names "Button · primary md" with its tokens,
+  not a bare rectangle. Overlay is a click-through panel one level above the
+  notch; the tools read the mouse through a local monitor and consume clicks
+  while a tool is on, and `LabPin` keeps the notch open. Notes copy as
+  markdown with a marked-up snapshot path. Tweaks override tokens via
+  `DSTweak.v` and rebuild the notch (`labRefreshable`); the row title now
+  reads `DSType.rowTitleSize` instead of a literal 15 so it moves with them.
+

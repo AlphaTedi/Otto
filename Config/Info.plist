@@ -26,6 +26,12 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Otto listens only while you talk to it — to say your to-dos, dictate into any app while you hold the key, or take meeting notes. Your voice is transcribed on this Mac and never leaves it.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>When you record a meeting, Otto transcribes the other people in your call on this Mac. The audio is never saved or sent anywhere.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Otto turns what you say into text with on-device speech recognition. Nothing is sent to Apple or any server.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Otto reads your calendar to show today's meetings in the notch and warn you before they start. It never creates or changes events.</string>
 	<key>NSCalendarsUsageDescription</key>

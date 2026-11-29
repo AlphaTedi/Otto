@@ -30,6 +30,11 @@ struct QuickNote: Identifiable, Codable, Equatable {
     var title: String
     var titleSource: NoteTitleSource
     var meetingContext: MeetingNoteContext? = nil
+    /// A recorded meeting's transcript, "[mm:ss] Me: …" lines (AI powers).
+    /// Kept beside the body, never in it: the open editor owns the body.
+    var transcript: String? = nil
+    /// The AI's summary of the recording, as Markdown.
+    var digest: String? = nil
 
     var firstLine: String {
         content.split(separator: "\n").first.map(String.init) ?? content
@@ -71,12 +76,14 @@ struct QuickNote: Identifiable, Codable, Equatable {
     // Every new field gets a decodeIfPresent line here.
 
     enum CodingKeys: String, CodingKey {
-        case id, content, createdAt, updatedAt, title, titleSource, meetingContext
+        case id, content, createdAt, updatedAt, title, titleSource, meetingContext, transcript, digest
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         meetingContext = try c.decodeIfPresent(MeetingNoteContext.self, forKey: .meetingContext)
+        transcript = try c.decodeIfPresent(String.self, forKey: .transcript)
+        digest = try c.decodeIfPresent(String.self, forKey: .digest)
         id = try c.decode(UUID.self, forKey: .id)
         content = try c.decode(String.self, forKey: .content)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -273,6 +280,27 @@ final class NotesStore: ObservableObject {
 
     func note(id: UUID) -> QuickNote? { notes.first { $0.id == id } }
 
+    /// Every meeting note, newest meeting first — the Voice page's Meetings
+    /// tab, whatever space is on screen.
+    var meetingNotes: [QuickNote] {
+        notes.filter { $0.meetingContext != nil }
+            .sorted { ($0.meetingContext?.start ?? $0.createdAt) > ($1.meetingContext?.start ?? $1.createdAt) }
+    }
+
+    /// A meeting note opened from the Voice page: the note's own view, and
+    /// Esc / back returns to Voice.
+    func openFromVoice(_ id: UUID) {
+        closeNoteState()
+        meetingReturnMode = .voice
+        TodoStore.shared.setMode(.calendar)
+        open(id)
+    }
+
+    /// Entering Voice from a note: the note is closed, saved first.
+    func leaveVoiceNote() {
+        if openNoteID != nil { closeNoteState() }
+    }
+
     var openNote: QuickNote? { openNoteID.flatMap { note(id: $0) ?? (pendingMeetingNote?.id == $0 ? pendingMeetingNote : nil) } }
 
     // MARK: - Mutations
@@ -373,6 +401,40 @@ final class NotesStore: ObservableObject {
 
     /// Edit a note's body in place. There is no edit mode and no Save button:
     /// the open note IS the editor.
+    /// A recording's transcript, added after any earlier one of the same note.
+    func appendTranscript(_ text: String, to id: UUID, startedAt: Date) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        let time = DateFormatter.localizedString(from: startedAt, dateStyle: .none, timeStyle: .short)
+        let block = "\(L10n.t("meeting.recording")) \(time)\n\(text)"
+        notes[index].transcript = notes[index].transcript.map { $0 + "\n\n" + block } ?? block
+        notes[index].updatedAt = Date()
+        saveNow()
+        MarkdownVault.shared.scheduleExport()
+    }
+
+    #if DEBUG || OTTO_LAB
+    /// The dial kit (Otto/DialKit): a meeting note back to before recording.
+    func clearMeetingAI(_ id: UUID) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        notes[index].transcript = nil
+        notes[index].digest = nil
+        scheduleSave()
+    }
+    #endif
+
+    /// The AI's summary and decisions, shown above the note's body.
+    func prependDigest(_ digest: MeetingDigest, to id: UUID) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        var text = digest.summary
+        if !digest.decisions.isEmpty {
+            text += "\n\n**\(L10n.t("meeting.decisions"))**\n" + digest.decisions.map { "- " + $0 }.joined(separator: "\n")
+        }
+        notes[index].digest = text
+        notes[index].updatedAt = Date()
+        saveNow()
+        MarkdownVault.shared.scheduleExport()
+    }
+
     func setBody(_ text: String, for id: UUID) {
         if pendingMeetingNote?.id == id, !text.isEmpty {
             pendingMeetingNote?.content = text
@@ -423,10 +485,10 @@ final class NotesStore: ObservableObject {
 
     /// Meeting notes are a sibling space, reached by the Calendar pill.
     func enterCalendarSpace() {
-        // The B3 dock has no Meetings view (final flow 2.2): every route in
-        // lands in Notes instead. The meetings data and the floating panels'
-        // view are untouched.
-        if DockExperiment.isOn { enterSpace(); return }
+        // In the B3 dock meeting notes live on the Voice page (Meetings tab,
+        // 2026-11-15); before that every route in landed in Notes, which
+        // hides them.
+        if DockExperiment.isOn { VoiceSpace.shared.open(tab: .meetings); return }
         closeNoteState()
         TodoStore.shared.setMode(.calendar)
         meetingSearchFocus = true
@@ -502,8 +564,18 @@ final class NotesStore: ObservableObject {
             open(previous)
             return
         }
+        let closing = openNote
         withAnimation(Motion.swap) { openNoteID = nil }
-        if let mode = meetingReturnMode {
+        // In the dock a meeting note belongs to Voice › Meetings: the old
+        // meeting-search list is not a place any more (Marcello, 2026-11-26),
+        // so a meeting closed without a recorded way back goes there.
+        if DockExperiment.isOn, closing?.meetingContext != nil,
+           meetingReturnMode == nil || meetingReturnMode == .calendar || meetingReturnMode == .voice {
+            meetingReturnMode = nil
+            meetingReturnCollection = nil
+            VoiceSpace.shared.tab = .meetings
+            TodoStore.shared.setMode(.voice)
+        } else if let mode = meetingReturnMode {
             meetingReturnMode = nil
             if let collection = meetingReturnCollection { TodoStore.shared.activeCollectionID = collection }
             meetingReturnCollection = nil
@@ -700,6 +772,14 @@ final class NotesStore: ObservableObject {
     }
 
     // MARK: - Persistence (debounced)
+
+    /// The notetaker's call app, for the meeting's icon on the Voice page.
+    func setCallApp(_ id: UUID, bundleID: String) {
+        guard let index = notes.firstIndex(where: { $0.id == id }),
+              notes[index].meetingContext != nil else { return }
+        notes[index].meetingContext?.callAppBundleID = bundleID
+        scheduleSave()
+    }
 
     private func scheduleSave() {
         // Notes ride along in the Markdown storage folder too (Notes.md).

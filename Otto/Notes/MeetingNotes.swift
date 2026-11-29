@@ -34,6 +34,12 @@ struct MeetingNoteContext: Codable, Equatable {
     var calendarLabel: String
     var lastObservedAt: Date
     var manuallyLinked: Bool = false
+    /// Where it happened: "Google Meet", "Zoom", "Teams", or the calling
+    /// app's name for a call with no event ("Arc", "WhatsApp"). Optional, so
+    /// older notes decode without it.
+    var platform: String? = nil
+    /// The app the notetaker heard the call in, for its icon.
+    var callAppBundleID: String? = nil
 
     init(meeting: DetectedMeeting, conversationID: UUID = UUID()) {
         self.conversationID = conversationID
@@ -42,7 +48,19 @@ struct MeetingNoteContext: Codable, Equatable {
         timeZoneID = meeting.timeZoneID
         calendarLabel = meeting.calendarLabel
         lastObservedAt = Date()
+        platform = meeting.platform
     }
+    /// "Monday, Nov 9 · 19:41–20:41": the day once, then the time — under a
+    /// meeting note's title (Marcello, 2026-11-26: the date was said twice).
+    var dayAndTime: String {
+        let f = DateFormatter()
+        f.locale = L10n.locale; f.timeZone = TimeZone(identifier: timeZoneID)
+        f.setLocalizedDateFormatFromTemplate("EEEE MMM d")
+        let day = f.string(from: start)
+        f.setLocalizedDateFormatFromTemplate("HH:mm")
+        return day + " · " + f.string(from: start) + "–" + f.string(from: end)
+    }
+
     var dateLabel: String {
         let f = DateFormatter()
         f.locale = L10n.locale; f.timeZone = TimeZone(identifier: timeZoneID)
@@ -127,6 +145,13 @@ struct MeetingContextControls: View {
     let note: QuickNote
     @ObservedObject private var notes = NotesStore.shared
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
+
+    private var keysHint: String {
+        var parts = ["H · " + L10n.t("meeting.previous"), "L · " + L10n.t("meeting.link"),
+                     "A · " + L10n.t("meeting.openPrevious")]
+        if MeetingRecorder.isAvailable { parts.append("R · " + L10n.t("meeting.record")) }
+        return parts.joined(separator: "   ")
+    }
     var body: some View {
         if let context = note.meetingContext {
             VStack(alignment: .leading, spacing: 6) {
@@ -137,9 +162,10 @@ struct MeetingContextControls: View {
                     }
                     Button(L10n.t("meeting.link")) { notes.meetingLinkPicker = true; notes.meetingSelection = 0 }
                     if notes.canUndoMeetingLink { Button(L10n.t("notes.undo")) { notes.undoMeetingLink() } }
+                    MeetingRecordButton(note: note)
                 }.buttonStyle(.plain).font(.system(size: 11))
                 if notes.meetingFocus == 3 {
-                    Text("H · " + L10n.t("meeting.previous") + "   L · " + L10n.t("meeting.link") + "   A · " + L10n.t("meeting.openPrevious"))
+                    Text(keysHint)
                         .font(.system(size: 10)).foregroundStyle(DSColor.textSecondary)
                 }
             // Floating panels: on the title's column (53), not an offset of

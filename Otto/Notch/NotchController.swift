@@ -66,23 +66,7 @@ class NotchController: ObservableObject {
         // An image chip's hover preview is its own window, so nothing closes
         // it when the notch does — a desktop swipe mid-hover left it floating
         // on screen (Marcello, 2026-10-01). Leaving `.expanded` closes it.
-        didSet {
-            if oldValue == .expanded, state != .expanded {
-                ImagePreviewPanel.shared.dismiss()
-                alertOnly = false
-            }
-        }
-    }
-    /// Container layout: the notch opened for a meeting alert and shows the
-    /// meeting card ALONE, hanging under a notch that stays at its hover size.
-    /// The to-dos were opening with it, which nobody asked for (Marcello,
-    /// 2026-11-20). Pointing at or clicking the notch opens it the usual way.
-    @Published private(set) var alertOnly = false
-
-    /// From the card alone to the whole notch.
-    func openFromAlert() {
-        guard alertOnly else { return }
-        withAnimation(NotchAnimation.contentHug) { alertOnly = false }
+        didSet { if oldValue == .expanded, state != .expanded { ImagePreviewPanel.shared.dismiss() } }
     }
     /// Visibility follows presentation; cancelled tasks cannot strand an empty panel.
     var contentVisible: Bool { state == .expanded }
@@ -91,8 +75,9 @@ class NotchController: ObservableObject {
     /// The drawn floating cards in the hosting view's top-left coordinate space.
     /// The gaps and shadow margins are deliberately absent.
     private var panelContentFrames: [CGRect] = []
-    #if DEBUG
-    /// Read-only, for the runtime probes in DebugDriver. Never in Release.
+    #if DEBUG || OTTO_LAB
+    /// Read-only, for DebugDriver's probes and Otto Lab's review toolbar.
+    /// Never in the shipped Release.
     var panelForDebug: NSPanel? { panel }
     var panelContentFramesForDebug: [CGRect] { panelContentFrames }
     #endif
@@ -493,6 +478,10 @@ class NotchController: ObservableObject {
 
         guard state != .expanded else { return }
 
+        // The first deliberate open after the AI release: the "what's new"
+        // tour, once, for people who used Otto before it.
+        if [.click, .hotkey, .appIcon, .intent].contains(trigger) { FeatureTour.shared.takeOverOpenIfDue() }
+
         // Opened without pointing at a notch (a hotkey, the Dock, ⌘⇥): on
         // the display you are looking at — the one with the pointer.
         if trigger != .hover && trigger != .click && trigger != .drag { followPointer() }
@@ -745,6 +734,7 @@ class NotchController: ObservableObject {
         panel?.ignoresMouseEvents = true
     }
 
+
     // MARK: - Right-Click Context Menu
 
     func showContextMenu(at location: NSPoint) {
@@ -905,6 +895,15 @@ class NotchController: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 if isDown {
+                    // A locked dictation's ✕ / ✓ on the closed notch. Read
+                    // here, from the click that went through to the app
+                    // under it: making the panel take clicks instead ate
+                    // every click in its far larger window — the chat field
+                    // below the notch stopped responding (2026-11-24).
+                    if isLeftDown, PushToTalkDictation.shared.isLocked, self.state != .expanded {
+                        self.handleClick(at: location, inNotchWindow: false)
+                        return
+                    }
                     if isLeftDown { self.armDragCatcher() }
                     // Global monitor = the click landed in ANOTHER app or the
                     // desktop. Even if that window overlaps the card's screen
@@ -1034,7 +1033,6 @@ class NotchController: ObservableObject {
             if state == .idle {
                 triggerHover()
             }
-            openFromAlert()
             cancelCollapse()
         } else if !inZone && state == .expanded {
             scheduleCollapseIfOutsidePanel(location, screen: screen)
@@ -1067,11 +1065,6 @@ class NotchController: ObservableObject {
         // global monitor) closed it. A click outside the content is outside,
         // whichever window it arrived through; it means what Escape means
         // (Thomas, 2026-09-01). The save dialog remains attached to its note.
-        if state == .expanded, alertOnly, onNotch {
-            openFromAlert()
-            makeKeyForTyping()
-            return
-        }
         if state == .expanded {
             // The save dialog is a separate Otto window that belongs to the
             // open note. Its clicks must not dismiss the note behind it.
@@ -1081,6 +1074,15 @@ class NotchController: ObservableObject {
                 return
             }
             handleOutsideClick(location)
+            return
+        }
+        // A locked dictation: only the ✕ and ✓ keys at the band's two ends
+        // act; a click anywhere else on the notch opens it, and the
+        // dictation carries on in a pill under it (Marcello, 2026-11-26 — a
+        // click to open used to stop it).
+        if PushToTalkDictation.shared.isLocked, onNotch, state != .expanded,
+           let side = lockedKey(at: location) {
+            if side < 0 { PushToTalkDictation.shared.cancel() } else { PushToTalkDictation.shared.end() }
             return
         }
         switch state {
@@ -1170,23 +1172,41 @@ class NotchController: ObservableObject {
     ///
     /// Same single geometry source as the renderer, so the hit region and the
     /// visible shape cannot drift apart.
+    /// The band a locked dictation hangs under the housing (✕ and ✓).
+    private var lockedBand: CGFloat {
+        PushToTalkDictation.shared.isLocked ? NotchActivityView.bandHeight : 0
+    }
+
+    /// −1 on the locked band's ✕, +1 on its ✓, nil elsewhere: a square the
+    /// band's height at each end of it, a little forgiving.
+    private func lockedKey(at location: NSPoint) -> Int? {
+        let rect = visibleShapeScreenRect()
+        guard let screen = notchScreen else { return nil }
+        let band = NotchActivityView.bandHeight
+        let top = screen.frame.maxY
+        let bandTop = top - notchSize.height
+        guard location.y <= bandTop + 2, location.y >= bandTop - band - 4 else { return nil }
+        let half = notchSize.width / 2 + NotchActivityView.bandOutset
+        if location.x <= rect.midX - half + band { return -1 }
+        if location.x >= rect.midX + half - band { return 1 }
+        return nil
+    }
+
     func visibleShapeScreenRect() -> NSRect {
         guard let screen = notchScreen else { return .zero }
         let notchRect = calculateNotchRect(screen: screen)
 
         // Matches NotchShapeView.currentFilletRadius.
-        // The alert-only notch is drawn at its hover size.
-        let drawn: NotchState = alertOnly ? .hovering : state
-        let fillet: CGFloat = (drawn == .hovering) ? 14 : 12
+        let fillet: CGFloat = (state == .hovering) ? 14 : 12
         let width: CGFloat
         let height: CGFloat
-        switch drawn {
+        switch state {
         case .idle:
-            width = notchSize.width + fillet * 2
-            height = notchSize.height + Self.cursorApron
+            width = notchSize.width + fillet * 2 + (lockedBand > 0 ? NotchActivityView.bandOutset * 2 : 0)
+            height = notchSize.height + lockedBand + Self.cursorApron
         case .hovering:
             width = notchSize.width + 28 + fillet * 2
-            height = notchSize.height + 6 + Self.cursorApron
+            height = notchSize.height + 6 + lockedBand + Self.cursorApron
         case .expanded:
             switch AppState.shared.notchLayout {
             case .panels:
@@ -1536,7 +1556,6 @@ class NotchController: ObservableObject {
     /// self-triggered open is indistinguishable in feel from a manual one —
     /// same spring, same sequencing, no special "alert" animation.
     func presentMeetingAlert() {
-        if AppState.shared.notchLayout == .container, state != .expanded { alertOnly = true }
         triggerExpand(trigger: .meetingAlert)
     }
 
@@ -1546,12 +1565,11 @@ class NotchController: ObservableObject {
     ///   hold the meeting card in place until it has.
     @discardableResult
     func dismissMeetingAlert() -> Bool {
-        // A note left open pins the panel, and the notch reopens on it — so an
-        // alert raised over a closed note could never close again: Snooze
-        // cleared it and left an empty, open notch with no countdown
-        // (Marcello, 2026-11-26). An alert shown alone was opened by the
-        // alert, not by the user, so nothing of theirs is in the way.
-        guard state == .expanded, alertOnly || !TodoStore.shared.isPanelPinnedOpen else { return false }
+        // The dock's alert notch holds the card alone — nothing in it to be
+        // busy with, so Snooze always closes it. A stale caret in the draft
+        // row (pinned) was vetoing the close: Snooze did nothing (2026-11-29).
+        guard state == .expanded,
+              DockExperiment.isOn || !TodoStore.shared.isPanelPinnedOpen else { return false }
         // force: the alert pins the panel open against a stray mouse-out (see
         // isUserEngaged), and that same pin was vetoing the collapse the
         // alert itself asked for — so Snooze worked or did nothing depending
@@ -1585,8 +1603,6 @@ class NotchController: ObservableObject {
     var dialogHostWindow: NSWindow? { panel }
 
     func focusPanel() {
-        // Focusing asks for the panel itself (a note from the card, a hotkey).
-        openFromAlert()
         (panel as? NotchPanel)?.allowKey = true
         NSApp.activate(ignoringOtherApps: true)
         panel?.makeKeyAndOrderFront(nil)

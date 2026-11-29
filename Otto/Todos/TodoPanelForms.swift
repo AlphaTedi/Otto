@@ -141,6 +141,12 @@ struct HighlightingTitleField: NSViewRepresentable {
                 .font: NSFont.systemFont(ofSize: fontSize),
                 .foregroundColor: NSColor(DSColor.textPrimaryBright),
             ]))
+            // Text from outside (dictation filling the row word by word):
+            // caret to the end and the end in view, so a long line shows its
+            // latest words, as typing would.
+            let end = NSRange(location: storage.length, length: 0)
+            view.setSelectedRange(end)
+            view.scrollRangeToVisible(end)
         }
         view.insertionPointColor = NSColor(accent)
         view.selectedTextAttributes = [

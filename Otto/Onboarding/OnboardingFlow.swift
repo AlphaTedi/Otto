@@ -9,6 +9,8 @@ import SwiftUI
 
 struct OnboardingFlowView: View {
     @ObservedObject var model: OnboardingModel
+    /// The AI step's words and button follow its stage.
+    @ObservedObject private var aiFlow = AIConnectFlow.shared
     /// The step's primary action — owned by the window controller, which is
     /// the one that can close the window on the last step.
     let primary: () -> Void
@@ -65,9 +67,10 @@ struct OnboardingFlowView: View {
                         .padding(.top, 48)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .id(model.step)
+                // The AI step's stages slide like steps of their own.
+                .id(model.step == .ai ? "ai-\(aiFlow.stage)" : "\(model.step)")
                 .transition(.asymmetric(
-                    insertion: .offset(x: 12 * model.direction).combined(with: .opacity),
+                    insertion: .offset(x: 12 * slideDirection).combined(with: .opacity),
                     removal: .opacity
                 ).animation(.easeOut(duration: 0.28)))
             }
@@ -80,6 +83,10 @@ struct OnboardingFlowView: View {
         .padding(.leading, 32)
     }
 
+    private var slideDirection: CGFloat {
+        model.step == .ai && aiFlow.stage != .pick ? (aiFlow.forward ? 1 : -1) : model.direction
+    }
+
     @ViewBuilder
     private var stepContent: some View {
         switch model.step {
@@ -88,6 +95,7 @@ struct OnboardingFlowView: View {
         case .style: StyleStepContent(model: model)
         case .shortcut: ShortcutStepContent(model: model)
         case .permissions: PermissionsStepContent(model: model, permissions: model.permissions)
+        case .ai: AIStepContent(model: model)
         case .done: DoneStepContent()
         }
     }
@@ -146,7 +154,7 @@ struct OnboardingFlowView: View {
     }
 
     private var glowIdentity: String {
-        "\(model.discoverItem == .meetings)-\(model.displayMode)-\(model.shortcutDetected)"
+        "\(model.discoverItem.rawValue >= DiscoverItem.meetings.rawValue ? model.discoverItem.rawValue : 0)-\(model.displayMode)-\(model.shortcutDetected)-\(aiFlow.stage == .connected)"
     }
 
     @ViewBuilder
@@ -157,6 +165,7 @@ struct OnboardingFlowView: View {
         case .style: StylePanel(model: model)
         case .shortcut: ShortcutPanel(model: model)
         case .permissions: PermissionsPanel(permissions: model.permissions, model: model)
+        case .ai: AIPanel()
         case .done: DonePanel()
         }
     }

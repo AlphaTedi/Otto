@@ -42,6 +42,7 @@ class HotkeyManager {
         case openTodos = 9        // ⌃⇧T — expand notch on the To-do tab
         case openNotesSpace = 10  // ⌃⇧E — expand notch on the Notes space
         case joinMeeting = 11     // ⌘↩ — only while a meeting alert is up
+        case openVoice = 12       // ⌃⇧D — expand notch on the Voice page
     }
 
     private var joinHotKeyRef: EventHotKeyRef?
@@ -99,6 +100,8 @@ class HotkeyManager {
         // and it is the one onboarding teaches — taking it back for Notes
         // would break the only shortcut every user has been shown.
         registerHotKey(id: .openNotesSpace, keyCode: UInt32(kVK_ANSI_E), modifiers: ctrlShift)
+        // D for dictation: the Voice page (meeting notes and dictations).
+        registerHotKey(id: .openVoice, keyCode: UInt32(kVK_ANSI_D), modifiers: ctrlShift)
 
         print("[HotkeyManager] Carbon hot keys registered. No Accessibility permission needed.")
     }
@@ -158,6 +161,13 @@ class HotkeyManager {
                 // The space opens ready to write, and typing needs real
                 // keyboard focus — the panel is a non-activating window in an
                 // accessory app, so being "key within Otto" is not enough.
+                NotchController.shared.makeKeyForTyping()
+            }
+
+        case .openVoice:
+            Task { @MainActor in
+                NotchController.shared.triggerExpand(trigger: .hotkey)
+                VoiceSpace.shared.open()
                 NotchController.shared.makeKeyForTyping()
             }
 

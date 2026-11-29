@@ -168,5 +168,6 @@ private struct DSRowBackground: ViewModifier {
             // 4.3); the panels' well has none.
             .overlay(DSShape.squircle(DSRadius.row)
                 .strokeBorder(expanded ? palette.cardBorder : .clear, lineWidth: DSSize.hairline))
+            .dsInspect(expanded ? "Card slab" : "Row slab", "radius \(Int(DSRadius.row))\(focused ? " · focused" : "")")
     }
 }

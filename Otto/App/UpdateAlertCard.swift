@@ -46,15 +46,7 @@ struct UpdateAlertCard: View {
                                           onSecondary: { updates.dismissBanner() },
                                           onPrimary: { updates.installUpdate() },
                                           chrome: false) {
-                                if let video = featured.video {
-                                    DSLoopingVideo(url: video)
-                                } else {
-                                    // No clip for this release: the app icon.
-                                    Image(nsImage: NSApp.applicationIconImage)
-                                        .resizable()
-                                        .frame(width: DSSize.controlXL * 2, height: DSSize.controlXL * 2)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                }
+                                if let video = featured.video { DSLoopingVideo(url: video) } else { AIFeatureMedia() }
                             }
                             .transition(.opacity)
                         } else {
@@ -66,6 +58,7 @@ struct UpdateAlertCard: View {
                 }
                 .background(Color.clear.notchGlass(in: shape))
                 .clipShape(shape)
+                .dsInspect("Update alert", "radius \(Int(DSRadius.menu)) · padding \(Int(DSSpace.l))")
                 .transition(DSTransition.rise())
                 .animation(Motion.contentHug, value: showsFeatured)
                 .animation(Motion.contentHug, value: updates.phase)

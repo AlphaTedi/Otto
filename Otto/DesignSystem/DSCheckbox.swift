@@ -84,5 +84,6 @@ struct DSCheckbox: View {
         .frame(width: side, height: side)
         .contentShape(Rectangle())
         .animation(Motion.complete, value: isChecked)
+        .dsInspect("Checkbox · \(size)", "\(Int(side)) pt · radius \(radius)")
     }
 }

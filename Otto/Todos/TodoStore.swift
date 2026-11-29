@@ -47,6 +47,9 @@ enum TodoPanelMode: Equatable {
     /// place you visit weekly, which is why its pill is never filled with
     /// accent unless you are standing in it.
     case insights
+    /// The Voice page: meeting notes and dictations (VoiceSpace). A SPACE,
+    /// reached from the right half of the dock's Notes | Voice button.
+    case voice
 }
 
 @MainActor
@@ -462,6 +465,8 @@ final class TodoStore: ObservableObject {
               addItem(title: title, collectionID: target,
                       dueDate: parsed?.date) != nil else { return false }
         Analytics.track(.todoCreated(.draft, hasDueDate: parsed?.date != nil))
+        // ⏎ kept the row as one to-do: its suggestions are done with.
+        if AIProposals.shared.isActive, AIProposals.shared.meetingNoteID == nil { AIProposals.shared.cancel() }
         draftTitle = ""
         // Re-assert rather than assume: the field reports its own focus, and
         // the list re-rendering underneath must not be able to take it.
@@ -486,6 +491,7 @@ final class TodoStore: ObservableObject {
         switch panelMode {
         case .notes: root = L10n.t("filter.notes")
         case .calendar: root = L10n.t("filter.calendar")
+        case .voice: root = L10n.t("voice.page")
         default: root = activeCollection?.name ?? ""
         }
         var path = [PanelStop(title: root)]
@@ -512,6 +518,7 @@ final class TodoStore: ObservableObject {
         switch panelMode {
         case .insights: leaveInsights()
         case .newCategory: setMode(.browsing)
+        case .voice: VoiceSpace.shared.leave()
         default: break
         }
     }
@@ -535,7 +542,7 @@ final class TodoStore: ObservableObject {
         // Esc and ⌘[ through the key router.
         if (panelMode == .notes || panelMode == .calendar), NotesStore.shared.openNoteID != nil { return false }
         return panelMode == .browsing || panelMode == .notes || panelMode == .calendar
-            || panelMode == .insights
+            || panelMode == .insights || panelMode == .voice
     }
 
     /// While any non-browsing surface is up, the notch must not auto-collapse
@@ -545,6 +552,17 @@ final class TodoStore: ObservableObject {
         panelMode != .browsing || draftFocused
             // The B3 dock's space menu or new-space card is up.
             || DockState.shared.isBusy
+            // AI proposals waiting for ⏎ or Esc.
+            || AIProposals.shared.isActive
+            || VoiceDictation.shared.isActive
+            || MeetingRecorder.shared.isRecording
+            || MeetingRecorder.shared.offer != nil
+            // A release's feature carousel (FeatureTour).
+            || FeatureTour.shared.isPresented
+            // A dictation waiting for Copy.
+            || PushToTalkDictation.shared.isReady
+            // An Otto Lab review tool is in use on the notch.
+            || LabPin.isOn
     }
 
     /// QF: Quick Find state — query, cross-category matches, ↑↓ selection.
@@ -585,7 +603,7 @@ final class TodoStore: ObservableObject {
     /// passing states — a half-typed search is not somewhere to come back to.
     func settleForClose() {
         switch panelMode {
-        case .browsing, .notes, .calendar, .insights: break
+        case .browsing, .notes, .calendar, .insights, .voice: break
         case .find, .newCategory: setMode(.browsing)
         }
     }
@@ -598,7 +616,7 @@ final class TodoStore: ObservableObject {
         case .notes: notes.openNoteID != nil ? notes.focusBody() : notes.focusComposer()
         case .calendar:
             if notes.openNoteID != nil { notes.focusBody() } else { notes.meetingSearchFocus = true }
-        case .find, .newCategory, .insights: break
+        case .find, .newCategory, .insights, .voice: break
         }
     }
 

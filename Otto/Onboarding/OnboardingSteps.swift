@@ -9,6 +9,7 @@ import SwiftUI
 
 // MARK: Copy
 
+@MainActor
 extension OnboardingStep {
     var title: String {
         switch self {
@@ -17,6 +18,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.title")
         case .shortcut: return L10n.t("ob.shortcut.title")
         case .permissions: return L10n.t("ob.perm.title")
+        case .ai: return AIConnectFlow.shared.title
         case .done: return L10n.t("ob.done.title")
         }
     }
@@ -28,6 +30,7 @@ extension OnboardingStep {
         case .style: return L10n.t("ob.style.body")
         case .shortcut: return L10n.t("ob.shortcut.body")
         case .permissions: return L10n.t("ob.perm.body")
+        case .ai: return AIConnectFlow.shared.body
         case .done: return L10n.t("ob.done.body")
         }
     }
@@ -37,6 +40,7 @@ extension OnboardingStep {
         case .welcome: return L10n.t("ob.start")
         case .discover: return L10n.t("ob.next")
         case .done: return L10n.t("ob.openOtto")
+        case .ai where AIConnectFlow.shared.stage != .connected: return AIConnectFlow.shared.primaryTitle
         default: return L10n.t("ob.continue")
         }
     }
@@ -53,7 +57,7 @@ func onboardingGlows(_ model: OnboardingModel) -> [OBGlow] {
                 OBGlow(hue: .amber, x: 0.72, y: 1.25, rx: 380, ry: 260, alpha: 0.16)]
     case .discover:
         // Amber on Meetings only (v3 §4.2).
-        return [OBGlow(hue: model.discoverItem == .meetings ? .amber : .violet,
+        return [OBGlow(hue: model.discoverItem == .meetings ? .amber : (model.discoverItem == .voice ? .pink : .violet),
                        x: 0.50, y: 0.00, rx: 460, ry: 320, alpha: 0.50),
                 faintViolet]
     case .style:
@@ -68,6 +72,13 @@ func onboardingGlows(_ model: OnboardingModel) -> [OBGlow] {
     case .permissions:
         return [OBGlow(hue: .violet, x: 0.50, y: 0.50, rx: 380, ry: 300, alpha: 0.45),
                 OBGlow(hue: .amber, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.20)]
+    case .ai:
+        // Green once connected, as the shortcut step's success does.
+        return AIConnectFlow.shared.stage == .connected
+            ? [OBGlow(hue: .green, x: 0.50, y: 0.45, rx: 460, ry: 320, alpha: 0.50),
+               OBGlow(hue: .teal, x: 0.50, y: 1.15, rx: 420, ry: 220, alpha: 0.25)]
+            : [OBGlow(hue: .pink, x: 0.50, y: 0.30, rx: 440, ry: 320, alpha: 0.45),
+               OBGlow(hue: .violet, x: 0.50, y: 1.15, rx: 420, ry: 240, alpha: 0.25)]
     case .done:
         return [OBGlow(hue: .violet, x: 0.50, y: 0.60, rx: 420, ry: 340, alpha: 0.60),
                 OBGlow(hue: .pink, x: 0.35, y: 1.10, rx: 300, ry: 220, alpha: 0.30),
@@ -138,6 +149,7 @@ struct DiscoverPanel: View {
                 case .tasks: NotchTasksPreview()
                 case .notes: NotePreview()
                 case .meetings: MeetingPreview()
+                case .voice: VoicePreview().padding(.top, 0)
                 }
             }
             .id(model.discoverItem)
@@ -146,7 +158,7 @@ struct DiscoverPanel: View {
 
             VStack {
                 Spacer()
-                OBPageDots(count: DiscoverItem.allCases.count, current: model.discoverItem.rawValue)
+                OBPageDots(count: DiscoverItem.shown.count, current: model.discoverItem.rawValue)
                     .padding(.bottom, 26)
             }
         }
@@ -271,21 +283,15 @@ struct PermissionsStepContent: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(spacing: 0) {
                     calendarRow(p)
+                    // Dictate anywhere (AI powers only): the held key and the
+                    // paste need Input Monitoring and Accessibility.
+                    if AIExperiment.isOn {
+                        DictationPermissionRow()
+                    }
                     loginRow(p)
                 }
-                if let summary = permissions.calendarSummary {
-                    Text(summary)
-                        .obFont(11.5)
-                        .foregroundStyle(p.textTertiary)
-                        .lineLimit(2)
-                        .transition(.opacity)
-                }
-                // No switch for usage data (Marcello, 2026-11-02): one quiet
-                // line saying what happens and where to turn it off.
-                Text(L10n.t("ob.perm.usageNote"))
-                    .obFont(10.5)
-                    .foregroundStyle(p.textTertiary)
-                    .padding(.top, 6)
+                // No calendar count and no usage note (Marcello,
+                // 2026-11-24): the step is the three rows and nothing else.
             }
             .animation(.easeInOut(duration: 0.3), value: permissions.calendar)
         }
@@ -355,6 +361,12 @@ struct PermissionsPanel: View {
                     .position(Self.onRing(radius: 150, degrees: -90))
                 PermissionChip(icon: .power, tint: p.pink, granted: permissions.loginEnabled)
                     .position(Self.onRing(radius: 150, degrees: 155))
+                // Dictate anywhere, where its row is shown.
+                if AIExperiment.isOn {
+                    PermissionChip(icon: .bolt, tint: p.violet,
+                                   granted: PushToTalkKey.hasPermission && TextTarget.hasPermission)
+                        .position(Self.onRing(radius: 150, degrees: 25))
+                }
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
             .accessibilityHidden(true)
@@ -425,5 +437,196 @@ struct DonePanel: View {
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
         }
+    }
+}
+
+/// Onboarding's row for dictation anywhere: one Grant for the two
+/// permissions it needs (PushToTalkKey, TextTarget).
+private struct DictationPermissionRow: View {
+    @State private var granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
+
+    var body: some View {
+        withPalette { p in
+            OBPermissionRow(icon: .bolt, tint: p.amber,
+                            title: L10n.t("dictation.enable"),
+                            caption: L10n.t("ob.perm.dictate.caption")) {
+                if granted {
+                    OBGrantedPill().transition(.opacity)
+                } else {
+                    OttoButton(title: L10n.t("ob.perm.grant"), key: .text("D"), size: .small,
+                               shortcutDescription: "D") {
+                        if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }
+                        if !TextTarget.hasPermission { TextTarget.requestPermission() }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            granted = PushToTalkKey.hasPermission && TextTarget.hasPermission
+            PushToTalkDictation.shared.configure()
+        }
+    }
+}
+
+// MARK: 6 · Connect your AI (2026-11-21; one to pick, 2026-11-29)
+
+/// AIConnectFlow under the step's title: pick Claude or ChatGPT (as the style
+/// step picks a layout) among those on this Mac, sign in in the browser, and
+/// Otto turning into a check. The footer's button is the stage's action
+/// (OnboardingWindowController); "Not now" moves on at every stage.
+struct AIStepContent: View {
+    @ObservedObject var model: OnboardingModel
+    @ObservedObject private var flow = AIConnectFlow.shared
+    @ObservedObject private var connection = AIConnection.shared
+    @ObservedObject private var login = CLILogin.shared
+    @State private var code = ""
+    @State private var manual = false
+
+    var body: some View {
+        withPalette { p in
+            VStack(alignment: .leading, spacing: 10) {
+                Group {
+                    switch flow.stage {
+                    case .pick: pick(p)
+                    case .connect: signIn(p)
+                    case .connected: connected(p)
+                    }
+                }
+                .transition(.opacity)
+                if flow.stage != .connected, !flow.noneAvailable {
+                    link(L10n.t("tour.notNow"), p) { model.advance() }
+                        .padding(.top, 4)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: flow.stage)
+            .animation(.easeInOut(duration: 0.25), value: flow.waiting)
+            .animation(.easeInOut(duration: 0.25), value: manual)
+            .animation(.easeInOut(duration: 0.25), value: connection.engines)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            connection.refresh()
+        }
+        .onChange(of: connection.engines) { _ in flow.repick() }
+    }
+
+    private func pick(_ p: OBPalette) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(flow.choices.enumerated()), id: \.element) { index, engine in
+                if flow.canPick(engine) {
+                    OBRadioCard(title: engine.displayName, caption: flow.hint(for: engine),
+                                isSelected: flow.picked == engine, keyNumber: index + 1) {
+                        flow.select(engine)
+                    }
+                } else {
+                    unavailable(engine, p)
+                }
+            }
+        }
+    }
+
+    /// Not on this Mac: shown, never offered to install — one line and a
+    /// quiet "Learn more" (Marcello, 2026-11-29).
+    private func unavailable(_ engine: AIEngine, _ p: OBPalette) -> some View {
+        HStack(spacing: 10) {
+            Circle().strokeBorder(p.ink(0.18), lineWidth: 1.5).frame(width: 16, height: 16)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(engine.displayName).obFont(13.5, 600).foregroundStyle(p.ink(0.45))
+                Text(flow.hint(for: engine)).obFont(12).foregroundStyle(p.ink(0.4)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            link(L10n.t("ai.learnMore"), p) { flow.openDocs(engine) }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.ink(0.07), lineWidth: 1))
+    }
+
+    private func signIn(_ p: OBPalette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(flow.picked.name).obFont(13, 600).foregroundStyle(p.textPrimary)
+                Text(flow.hint(for: flow.picked)).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.ink(0.05)))
+            if flow.waiting {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.mini)
+                    Text(L10n.t("ai.signIn.waiting")).obFont(11.5).foregroundStyle(p.textTertiary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if login.url != nil, !manual {
+                        link(L10n.t("ai.signIn.openPage"), p) { manual = true; login.openPage() }
+                    }
+                }
+                if manual, login.asksForCode {
+                    TextField(L10n.t("ai.signIn.code"), text: $code)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.ink(0.05)))
+                        .onSubmit { login.submit(code: code); code = "" }
+                }
+            }
+        }
+    }
+
+    /// The pick, settled: the chosen card as the style step draws a chosen
+    /// one, no ring, the check on its right (Marcello, 2026-11-29 — the big
+    /// check read as strange in this column).
+    private func connected(_ p: OBPalette) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(flow.picked.displayName).obFont(13.5, 600).foregroundStyle(p.textPrimary)
+                Text(account).obFont(12).foregroundStyle(p.ink(0.5)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ConnectedCheck(color: p.dark ? Color(obHex: 0x7FE3A8) : p.success)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.ink(0.78), lineWidth: 1))
+    }
+
+    private var account: String {
+        [flow.picked == .chatgpt ? nil : flow.picked.name, connection.status(of: flow.picked).account]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+    }
+
+    private func link(_ title: String, _ p: OBPalette, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).obFont(12, 500).foregroundStyle(p.ink(0.6))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+    }
+}
+
+/// The connected card's check: pops in a beat after the card lands.
+private struct ConnectedCheck: View {
+    let color: Color
+    @State private var shown = false
+
+    var body: some View {
+        OBIconView(icon: .check, size: 14, color: color)
+            .scaleEffect(shown ? 1 : 0.4)
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                withAnimation(Motion.pop) { shown = true }
+            }
+    }
+}
+
+/// The step's picture: what AI adds — a spoken line sorted into sections.
+struct AIPanel: View {
+    var body: some View {
+        // Talking, turned into to-dos — what AI adds (2026-11-24).
+        TalkToTodosPreview()
+            .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
     }
 }

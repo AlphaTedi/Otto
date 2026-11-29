@@ -293,7 +293,7 @@ enum DebugDriver {
                       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: String(parts[2])))
-                appendState("notch-window-snap done state=\(NotchController.shared.state) alertOnly=\(NotchController.shared.alertOnly)")
+                appendState("notch-window-snap done state=\(NotchController.shared.state)")
             } else if command.hasPrefix("presence-snap-pid ") {
                 // presence-snap-pid <pid> <dir> — the collapsed notch's meeting
                 // indicator for each platform, and the card icons. Writes nothing.
@@ -309,6 +309,11 @@ enum DebugDriver {
                             .frame(width: 286, height: 32)
                             .background(Color.black)
                     }
+                    // A meeting being recorded, 12 min 34 s in.
+                    NotchPresenceView(state: .recording(since: Date().addingTimeInterval(-754)),
+                                      notchWidth: 180, wingWidth: 53)
+                        .frame(width: 286, height: 32)
+                        .background(Color.black)
                     HStack(spacing: 12) {
                         ForEach(["Google Meet", "Zoom", "Microsoft Teams"], id: \.self) { name in
                             MeetingPlatformIcon(platform: name).frame(width: 22, height: 22)
@@ -466,7 +471,7 @@ enum DebugDriver {
                             + "notch=\(NotchController.shared.state) "
                             + "joinHotKey=\(HotkeyManager.shared.joinHotKeyActive) status=\(HotkeyManager.shared.joinHotKeyStatus) "
                             + "panelKey=\(NSApp.keyWindow is NotchPanel) "
-                            + "alertOnly=\(NotchController.shared.alertOnly) card=\(cal.cardMeeting?.title ?? "nil") "
+                            + "card=\(cal.cardMeeting?.title ?? "nil") "
                             + "presence=\(NotchPresence.shared.state.debugDescription) "
                             + "panelPath=\(TodoStore.shared.panelPath.count) mode=\(TodoStore.shared.panelMode) note=\(NotesStore.shared.openNoteID != nil)")
             } else if command == "cal-debug" {
@@ -1640,6 +1645,75 @@ enum DebugDriver {
                     }
                 }
                 appendState("entities '\(text)' -> [" + segments.joined(separator: ", ") + "]")
+            } else if command == "ai-status" {
+                Task { @MainActor in
+                    var lines: [String] = []
+                    for engine in AIEngine.allCases {
+                        let status = await EngineLocator.status(of: engine)
+                        lines.append("\(engine.rawValue): path=\(status.path ?? "-") version=\(status.version ?? "-") signedIn=\(status.signedIn) account=\(status.account ?? "-")")
+                    }
+                    appendState("ai-status: on=\(AIExperiment.isOn) chosen=\(AIConnection.shared.chosen?.rawValue ?? "-") | " + lines.joined(separator: " | "))
+                }
+            } else if command.hasPrefix("ai-propose ") {
+                // ai-propose <text>: the ⌥⏎ path, without a keyboard.
+                let text = String(command.dropFirst("ai-propose ".count))
+                AIConnection.shared.refresh()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    let started = AIProposals.shared.start(text: text)
+                    appendState("ai-propose: started=\(started) engine=\(AIConnection.shared.activeEngine?.rawValue ?? "-")")
+                }
+            } else if command == "call-offer" {
+                MeetingRecorder.shared.offer(CallDetector.Call(bundleID: "company.thebrowser.browser", appName: "Arc"))
+                appendState("call-offer: offer=\(MeetingRecorder.shared.offer?.appName ?? "-")")
+            } else if command == "call-active" {
+                appendState("call-active: \(CallDetector.activeCall().map { "\($0.appName) (\($0.bundleID))" } ?? "none")")
+            } else if command.hasPrefix("voice-file ") {
+                let url = URL(fileURLWithPath: String(command.dropFirst("voice-file ".count)))
+                Task { @MainActor in
+                    let result = await VoiceDictation.shared.transcriber.transcribeFile(url)
+                    appendState("voice-file \(url.lastPathComponent): \(result)")
+                }
+            } else if command == "ax-dump" {
+                // The notch window's accessibility elements: role, label, frame.
+                var lines: [String] = []
+                func walk(_ element: Any, depth: Int) {
+                    guard depth < 30, lines.count < 400, let e = element as? NSAccessibilityProtocol else { return }
+                    let frame = e.accessibilityFrame()
+                    let role = e.accessibilityRole()?.rawValue ?? "?"
+                    let label = e.accessibilityLabel() ?? ""
+                    lines.append(String(repeating: " ", count: depth) + "\(role) '\(label.prefix(40))' \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+                    for child in (e.accessibilityChildren() ?? []) { walk(child, depth: depth + 1) }
+                }
+                if let view = NSApp.windows.first(where: { $0 is NotchPanel })?.contentView { walk(view, depth: 0) }
+                try? lines.joined(separator: "\n").write(toFile: "/tmp/otto-ax.txt", atomically: true, encoding: .utf8)
+                appendState("ax-dump: \(lines.count) elements")
+            } else if command == "ai-propose-confirm" {
+                AIProposals.shared.confirm()
+                appendState("ai-propose-confirm: phase=\(AIProposals.shared.phase)")
+            } else if command == "ai-propose-status" {
+                let p = AIProposals.shared
+                appendState("ai-propose-status: phase=\(p.phase) items=\(p.items.map(\.title))")
+            } else if command.hasPrefix("ai-extract ") {
+                // ai-extract [claude|codex] <text>
+                var text = String(command.dropFirst("ai-extract ".count))
+                var engine = AIConnection.shared.chosen ?? .codex
+                if let first = text.split(separator: " ").first, let named = AIEngine(rawValue: String(first)) {
+                    engine = named
+                    text = String(text.dropFirst(first.count + 1))
+                }
+                let sections = store.visibleCollections.map { AITasks.Section(id: $0.id, name: $0.name) }
+                let names = Dictionary(sections.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+                Task { @MainActor in
+                    let started = Date()
+                    do {
+                        let todos = try await AITasks.extractTodos(from: text, sections: sections, engine: engine)
+                        appendState(String(format: "ai-extract %@ %.1fs: ", engine.rawValue, Date().timeIntervalSince(started))
+                            + todos.map { "[\($0.title) | \($0.collectionID.flatMap { names[$0] } ?? "-") | \($0.dueDate.map(NLDateParser.token) ?? "-") | steps=\($0.steps)]" }.joined(separator: " "))
+                    } catch {
+                        appendState("ai-extract \(engine.rawValue) failed: \(error)")
+                    }
+                }
             } else if command.hasPrefix("parse ") {
                 let text = String(command.dropFirst(6))
                 let result = NLDateParser.parse(text)

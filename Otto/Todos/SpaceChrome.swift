@@ -67,6 +67,8 @@ struct CaptureHeader<Field: View>: View {
     /// A control that belongs to the space (the Notes · Meetings dropdown),
     /// trailing the field.
     var accessory: AnyView? = nil
+    /// In place of the space dot (the dictation's ✕).
+    var leading: AnyView? = nil
     /// Images waiting in the field, drawn as chips after the text.
     var attachments: [String] = []
     var onRemoveAttachment: ((String) -> Void)? = nil
@@ -78,7 +80,7 @@ struct CaptureHeader<Field: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: SpaceChrome.slotGap) {
-            SpaceDot(tint: tint, action: onDot)
+            if let leading { leading } else { SpaceDot(tint: tint, action: onDot) }
             ZStack(alignment: .leading) {
                 if showsPlaceholder {
                     Text(placeholder)
@@ -94,17 +96,19 @@ struct CaptureHeader<Field: View>: View {
                 AttachmentChip(path: path, onRemove: onRemoveAttachment.map { remove in { remove(path) } })
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
-            if let accessory { accessory }
             // Only when it shows something: an empty slot still cost the
             // HStack's spacing beside the accessory.
             if isTyping || accessory == nil { trailing }
+            // After Save: the accessory (the mic) keeps the far right, the
+            // way a chat composer's does.
+            if let accessory { accessory }
         }
         .padding(.leading, SpaceChrome.cornerInset)
         // The keycap / Save button end on the same vertical as the rows'
         // ⌘↵ and grip below them (Marcello, 2026-10-01: "più allineate").
         // The Notes · Meetings dropdown instead sits as far from the right
         // edge as from the top one (Marcello, 2026-10-02).
-        .padding(.trailing, accessory != nil && !isTyping ? Self.accessoryInset : SpaceChrome.rowTrailingInset)
+        .padding(.trailing, accessory != nil ? Self.accessoryInset : SpaceChrome.rowTrailingInset)
         .padding(.vertical, 8)
         .frame(minHeight: Self.height)
         .overlay(alignment: .bottom) {
@@ -283,6 +287,8 @@ private struct CaptureFieldWidthKey: PreferenceKey {
 /// only the chrome is U5's.
 struct TodoCaptureHeader: View {
     @ObservedObject private var store = TodoStore.shared
+    @ObservedObject private var dictation = VoiceDictation.shared
+    @ObservedObject private var proposals = AIProposals.shared
     @State private var fieldWidth: CGFloat = 0
 
     private var parsed: NLDateMatch? { NLDateParser.parse(store.draftTitle) }
@@ -301,12 +307,18 @@ struct TodoCaptureHeader: View {
         CaptureHeader(
             tint: store.draftSpaceTint,
             placeholder: L10n.t("capture.placeholder"),
-            showsPlaceholder: store.draftTitle.isEmpty,
-            isTyping: isTyping,
+            showsPlaceholder: store.draftTitle.isEmpty && !dictation.isRecording,
+            // Recording: ■ is the row's one action.
+            isTyping: isTyping && !dictation.isRecording,
             saveLabel: L10n.t("capture.save"),
             onSave: { store.commitDraft() },
-            onDot: { store.cycleCollection() }
+            onDot: { store.cycleCollection() },
+            accessory: VoiceDictation.isAvailable ? AnyView(VoiceMicButton()) : nil,
+            leading: dictation.isRecording ? AnyView(VoiceCancelButton()) : nil
         ) {
+            if dictation.isRecording {
+                VoiceRecorderStrip()
+            } else {
             HighlightingTitleField(
                 text: $store.draftTitle,
                 highlightRange: parsed?.nsRange,
@@ -326,6 +338,7 @@ struct TodoCaptureHeader: View {
                 Color.clear.preference(key: CaptureFieldWidthKey.self, value: proxy.size.width)
             })
             .onPreferenceChange(CaptureFieldWidthKey.self) { fieldWidth = $0 }
+            }
         }
         // The resolved date is no longer written under the field: it follows
         // the caret in grey, with the rest of the word (DateCompletion).

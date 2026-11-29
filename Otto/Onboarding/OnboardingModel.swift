@@ -10,12 +10,20 @@ import SwiftUI
 /// the Direction B ones did, so an interrupted B flow resumes sensibly with
 /// no migration: focus (1) comes back as discover, notch (2) as style.
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, discover, style, shortcut, permissions, done
+    case welcome, discover, style, shortcut, permissions, ai, done
+
+    /// Connect your AI: only where AI powers exist (AIExperiment).
+    var isShown: Bool { self != .ai || AIExperiment.isAvailable }
 }
 
 /// The Discover tour's three stops. A tour, not a choice: nothing is saved.
 enum DiscoverItem: Int, CaseIterable {
     case tasks, notes, meetings
+    /// Record a meeting, dictate anywhere (2026-11-24): where AI powers exist.
+    case voice
+
+    var isShown: Bool { self != .voice || AIExperiment.isAvailable }
+    static var shown: [DiscoverItem] { allCases.filter(\.isShown) }
 }
 
 /// Where Otto lives, chosen on the style step. Not a value of its own: it is
@@ -97,7 +105,8 @@ final class OnboardingModel: ObservableObject {
         case .discover: return 0.33
         case .style: return 0.5
         case .shortcut: return 0.66
-        case .permissions: return 0.83
+        case .permissions: return 0.8
+        case .ai: return 0.9
         case .done: return 1
         }
     }
@@ -107,10 +116,11 @@ final class OnboardingModel: ObservableObject {
 
     func advance() {
         guard canAdvance else { return }
-        if step == .discover, let next = DiscoverItem(rawValue: discoverItem.rawValue + 1) {
+        if step == .discover, let next = DiscoverItem(rawValue: discoverItem.rawValue + 1), next.isShown {
             show(next); return
         }
-        guard let next = OnboardingStep(rawValue: step.rawValue + 1) else { return }
+        guard var next = OnboardingStep(rawValue: step.rawValue + 1) else { return }
+        if !next.isShown, let after = OnboardingStep(rawValue: next.rawValue + 1) { next = after }
         go(to: next, direction: 1)
     }
 
@@ -123,11 +133,14 @@ final class OnboardingModel: ObservableObject {
     }
 
     func back() {
+        // The AI step's own stages first: back to the pick.
+        if step == .ai, AIConnectFlow.shared.back() { return }
         if step == .discover, let previous = DiscoverItem(rawValue: discoverItem.rawValue - 1) {
             show(previous); return
         }
-        guard let previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
-        if previous == .discover { discoverItem = .meetings }
+        guard var previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
+        if !previous.isShown, let before = OnboardingStep(rawValue: previous.rawValue - 1) { previous = before }
+        if previous == .discover { discoverItem = DiscoverItem.shown.last ?? .meetings }
         go(to: previous, direction: -1)
     }
 
@@ -142,10 +155,14 @@ final class OnboardingModel: ObservableObject {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { step = next }
         UserDefaults.standard.set(next.rawValue, forKey: Keys.lastStep)
         if next == .permissions { permissions.startWatching() } else { permissions.stopWatching() }
+        if next == .ai {
+            AIConnection.shared.refresh()
+            AIConnectFlow.shared.reset()
+        }
         if next != .shortcut { controlHeld = false; shiftHeld = false }
     }
 
-    #if DEBUG
+    #if DEBUG || OTTO_LAB
     func debugJump(to target: OnboardingStep, item: DiscoverItem = .tasks,
                    mode: DisplayMode? = nil, detected: Bool = false) {
         go(to: target, direction: 1)
@@ -218,6 +235,9 @@ final class OnboardingModel: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: Keys.completed)
         defaults.set(0, forKey: Keys.lastStep)
+        // The onboarding already showed what the release tour would: a new
+        // user must not get it again on their first open.
+        FeatureTour.shared.markSeen(.aiPowers)
         // Whatever the style step showed is what opens, even if it was never
         // touched (the notch default is not written until then).
         AppState.shared.setNotchLayout(displayMode.layout)

@@ -82,6 +82,56 @@ private struct DSGallerySurface: View {
                 }
             }
 
+            group("Recording") {
+                HStack(spacing: DSSpace.m) {
+                    DSRecordingDot(breathes: true)
+                    DSRecordingDot(size: DSSpace.s)
+                    DSLiveWaveform()
+                    Text("12:34").font(DSType.meta).monospacedDigit().foregroundStyle(palette.textSecondary)
+                    DSWaveform(levels: (0..<40).map { CGFloat(abs(sin(Double($0) * 0.5))) * 0.6 })
+                        .frame(width: 160, height: DSSpace.xxl)
+                }
+            }
+
+            group("Feature carousel") {
+                DSFeatureCarousel(steps: [
+                    DSFeatureStep(title: "Talk to Otto", body: "Say what you need to do; Otto writes it down.") {
+                        LinearGradient(colors: [DSColor.CategoryPalette.green.opacity(0.3), .clear],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    },
+                    DSFeatureStep(title: "Meeting notes", body: "A summary and the action items.") { Color.clear },
+                ], index: 0, mediaHeight: DSSize.controlXL * 4, onBack: {}, onNext: {}, onSkip: {})
+                .frame(width: 520, height: 300)
+            }
+
+            group("Media banner") {
+                DSMediaBanner(title: "New AI features with Otto", subtitle: "Record meetings, take notes and more",
+                              secondaryTitle: "Dismiss", primaryTitle: "Update", onPrimary: {}) {
+                    LinearGradient(colors: [DSColor.recording.opacity(0.3), .clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                .frame(width: 520)
+            }
+
+            group("Radio card") {
+                VStack(spacing: DSSpace.m) {
+                    DSRadioCard(title: "Claude", hint: "Your Claude subscription \u{00B7} Signed in", isSelected: true) {}
+                    DSRadioCard(title: "ChatGPT", hint: "Your ChatGPT plan \u{00B7} Needs Codex", isSelected: false) {}
+                }
+                .frame(width: 360)
+            }
+
+            group("Connected (Otto → check)") {
+                OttoCheckMorph(color: palette.textPrimary)
+            }
+
+            group("Copy") {
+                HStack(spacing: DSSpace.m) {
+                    DSCopyButton(copied: false) {}
+                    DSCopyButton(copied: true) {}
+                }
+            }
+
             group("Progress") {
                 VStack(spacing: DSSpace.m) {
                     DSProgressBar(value: 0.6)

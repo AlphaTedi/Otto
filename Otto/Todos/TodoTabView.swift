@@ -233,6 +233,11 @@ struct TodoTabView: View {
                         .padding(.bottom, 11.5)
                         .measureHeight(DraftBlockKey.self)
                 }
+                if !isContainerLayout, store.panelMode == .browsing {
+                    AIDraftExtras()
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
                 if isContainerLayout, store.panelMode == .browsing {
                     InlineDraftRow(accent: store.draftDestination?.color ?? PanelMetrics.accent)
                         .padding(.horizontal, PanelMetrics.barOuterInset)
@@ -315,6 +320,9 @@ struct TodoTabView: View {
                         // suppresses the draft row, because there is nothing
                         // to capture on a page you only read.
                         InsightsView()
+                            .transition(modeTransition)
+                    case .voice:
+                        VoiceSpaceView()
                             .transition(modeTransition)
                     }
                 }

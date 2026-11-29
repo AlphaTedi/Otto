@@ -20,23 +20,41 @@ struct DockFirstRowChrome<Leading: View, Field: View>: View {
     let canSave: Bool
     let onTap: () -> Void
     let onSave: () -> Void
+    /// The mic at the row's far right (AI powers); ↵ joins it on its left
+    /// while there is text.
+    var showsMic = false
     @ViewBuilder let leading: Leading
     @ViewBuilder let field: Field
 
-    var body: some View {
+    var body: some View { inspectedBody.dsInspect("First row", "min height \(Int(NotchContainerMetrics.rowMinHeight)) · gap \(Int(NotchContainerMetrics.rowGap))") }
+
+    @ViewBuilder private var inspectedBody: some View {
         HStack(alignment: .center, spacing: NotchContainerMetrics.rowGap) {
             leading
             field.frame(maxWidth: .infinity, alignment: .leading)
-            if canSave {
-                // Just the key, no "Save": the word read as a form's button
-                // in a surface that has none (Marcello, 2026-10-17). Clicking
-                // it is ⏎.
-                DockReturnKey(action: onSave)
-                    // The same air on both sides of the key: from the text's
-                    // end to the key as from the key to the silhouette's edge
-                    // (content inset = frame inset + this row's padding).
-                    .padding(.leading, NotchContainerMetrics.contentInset - NotchContainerMetrics.rowGap)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            // ↵ and the mic as one close pair (Marcello, 2026-11-12).
+            HStack(spacing: DSSpace.xxs) {
+                if canSave {
+                    // Just the key, no "Save": the word read as a form's
+                    // button in a surface that has none (Marcello,
+                    // 2026-10-17). Clicking it is ⏎.
+                    DockReturnKey(action: onSave)
+                        // The same air on both sides of the key: from the
+                        // text's end to the key as from the key to the
+                        // silhouette's edge.
+                        .padding(.leading, NotchContainerMetrics.contentInset - NotchContainerMetrics.rowGap)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                }
+                // The mic stays put at the far right, like a chat composer's;
+                // the ↵ key appears to its left only once there is text.
+                if showsMic {
+                    VoiceMicButton()
+                        // Centred on the Settings button's axis below, as the
+                        // box on the left is on Notes': the row's inset is set
+                        // for an 18-pt box, so a wider control steps out by
+                        // the difference.
+                        .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+                }
             }
         }
         // The content column (30 from the silhouette): no highlight around
@@ -123,9 +141,12 @@ struct DockReturnKey: View {
 
     var body: some View {
         Button(action: action) {
-            Text("\u{21B5}")
+            OttoIcon("return", pointSize: 15)
         }
-        .buttonStyle(DSButtonStyle(variant: .primary, size: .xs, square: true))
+        // Exactly the mic's button: ghost, same size, same Lucide stroke —
+        // a quiet pair like a chat composer's send and dictate, never a
+        // white primary key (Marcello, 2026-11-12).
+        .buttonStyle(DSButtonStyle(variant: .ghost, size: .md, square: true))
         .ottoTooltip(L10n.t("dock.save"), shortcut: "\u{21A9}")
         .accessibilityLabel(L10n.t("dock.save") + ", Return")
     }
@@ -148,7 +169,7 @@ struct DockPlaceholder: View {
 struct DockTodoFirstRow: View {
     @ObservedObject private var store = TodoStore.shared
 
-    private static let fontSize: CGFloat = 15
+    private static var fontSize: CGFloat { DSType.rowTitleSizeContainer }
     private var parsed: NLDateMatch? { NLDateParser.parse(store.draftTitle) }
     private var hasText: Bool { !store.draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var tint: DockTint { DockTint(store.draftSpaceTint) }
@@ -158,6 +179,11 @@ struct DockTodoFirstRow: View {
     /// 2026-10-20: wrapping to a second line pushed the list down).
     private var fieldHeight: CGFloat { HighlightingTitleField.lineHeight(Self.fontSize) }
 
+    @ObservedObject private var dictation = VoiceDictation.shared
+    @ObservedObject private var proposals = AIProposals.shared
+    /// Recording: ■ is the row's one action until the words land.
+    private var voiceBusy: Bool { dictation.isRecording }
+
     private var placeholder: String {
         String(format: L10n.t("dock.addTo"), store.draftDestination?.name ?? "")
     }
@@ -165,11 +191,24 @@ struct DockTodoFirstRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             DockFirstRowChrome(isActive: store.draftFocused || hasText,
-                               canSave: hasText,
+                               canSave: hasText && !voiceBusy,
                                onTap: { store.draftWantsFocus = true },
-                               onSave: { store.commitDraft() }) {
-                DockFirstRowBox(tint: tint, isActive: store.draftFocused || hasText)
+                               onSave: { store.commitDraft() },
+                               showsMic: VoiceDictation.isAvailable) {
+                // Recording: ✕ discards where the box stood (Marcello,
+                // 2026-11-09, after the chat composers).
+                if voiceBusy {
+                    VoiceCancelButton()
+                        // On the Notes button's axis, like the box it replaces.
+                        .padding(.leading, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+                        .padding(.trailing, -(DSSize.controlMD - NotchContainerMetrics.box) / 2)
+                } else {
+                    DockFirstRowBox(tint: tint, isActive: store.draftFocused || hasText)
+                }
             } field: {
+                if voiceBusy {
+                    VoiceRecorderStrip()
+                } else {
                 ZStack(alignment: .leading) {
                     if store.draftTitle.isEmpty { DockPlaceholder(text: placeholder) }
                     HighlightingTitleField(
@@ -186,6 +225,7 @@ struct DockTodoFirstRow: View {
                         allowsImages: true
                     )
                     .frame(height: fieldHeight)
+                }
                 }
             }
             // NL-3: the resolved date follows the caret in grey now

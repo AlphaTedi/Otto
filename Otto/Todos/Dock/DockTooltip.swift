@@ -21,7 +21,7 @@ final class DockTooltipClock {
     var isShowing = false
     var isWarm: Bool { isShowing || Date().timeIntervalSince(lastHidden) < 0.5 }
     /// How long the pointer rests before the first tooltip.
-    static let restDelay: TimeInterval = 0.9
+    static let restDelay: TimeInterval = DSTooltipTiming.delay
 
     func delay() -> TimeInterval { isWarm ? 0 : Self.restDelay }
     func didShow() { isShowing = true }
@@ -253,7 +253,6 @@ struct DockGlidingTooltip: View {
         .frame(width: Self.width(of: tip), height: NotchContainerMetrics.tooltipHeight)
         .background(shape.fill(DSDock.tooltip))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 10, x: 0, y: 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

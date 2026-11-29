@@ -88,6 +88,7 @@ All tokens live in `DesignTokens.swift` and `Surface.swift`.
 Some colours are fixed in both surfaces and are not roles:
 - `DSColor.primaryFill` / `primaryText` for the one filled button.
 - `DSColor.destructive`.
+- `DSColor.recording`: Otto is listening (a meeting or dictation), nothing else.
 - `DSColor.onAccentFill` for ink on a section-coloured fill.
 - `PanelMetrics.accent` (cyan) for active tools.
 - `SpaceTint` for section colours. Read it from the model and never hard-code it.
@@ -174,6 +175,7 @@ short fade under Reduce Motion.
 | `Motion.menu` | a menu or popover opening |
 | `Motion.complete` | ticking a to-do |
 | `Motion.contentHug` | panel height, row insert/remove: the hero spring |
+| `Motion.breathe` | something ongoing (the recording dot); nil under Reduce Motion |
 
 Transitions are `DSTransition.fade`, `.rise()`, `.pop()`, `.sectionSwap` and
 `.spaceSwap(reduceMotion:)`. The notch opening uses `.notchEntry(index:)`
@@ -202,6 +204,15 @@ Rules:
 | A checkbox | `DSCheckbox(size: .row/.step/.archive, isChecked:, tint:)`. `dashed: true` for an empty slot. | DSCheckbox.swift |
 | A list row's hover/focus/opened slab | `.dsRowBackground(hover:focused:expanded:)` | Surface.swift |
 | A space tab | `SpacePill(title:fill:isActive:count:size:)`, `.sm` in the tab row | DesignComponents.swift |
+| A voice being heard | `DSWaveform(levels:tint:)`: recent levels as bars, newest right | DesignComponents.swift |
+| "Otto is listening" | `DSRecordingDot(size:breathes:)`, red `DSColor.recording`; breathes on `Motion.breathe` | DesignComponents.swift |
+| "Still recording", closed notch | `DSLiveWaveform(bars:tint:height:)`: bars that keep moving, not levels; still under Reduce Motion | DesignComponents.swift |
+| How far a long job has got | `DSProgressBar(value:)`: 0…1, or nil for a sweeping segment (`Motion.sweep`) | DesignComponents.swift |
+| A floating control in the notch | `DSButtonStyle(variant: .glass, glassTint:)`: the dock's Liquid Glass (`notchGlass`) | DSButtons.swift |
+| A release worth showing | `DSMediaBanner`: media 192×144 on the left, title, line, actions on the text's edge; `DSLoopingVideo` for clips | DSMediaBanner.swift |
+| Two or three views of one page | `DSSegmented(options:selection:onSelect:)`: capsule track, sliding lifted segment | DSSegmented.swift |
+| Two places from one dock slot | `DockSplitButton`: two 38-pt round halves in one glass capsule (Notes \| Voice), each with its own lit state and tooltip | Todos/Dock/DockBar.swift |
+| A release told in steps ("what's new") | `DSFeatureCarousel` + `DSFeatureStep`: media card, title, two-line body, dots, Skip/Back · Next; host owns ← → ⏎ Esc (`FeatureTour`) | DSFeatureCarousel.swift |
 | A heading for a group | `DSSectionLabel(text:style: .caps / .quiet)` | DesignComponents.swift |
 | A text field | `.dsFieldWell()` plus your own padding | DesignComponents.swift |
 | A menu | rows of `DSMenuRow(...)` in a `VStack`, `.padding(OttoMenuStyle.padding)`, `.ottoMenuSurface()`, placed with `.menuAnchor` / `.anchoredMenu` | DSMenu.swift |
@@ -283,3 +294,22 @@ Only when nothing in §4 fits, even with a parameter. Then, in the same change:
   sparkline and per-key caps.
 - The dock furniture (`DockBar`, `DockSpaceMenu`, `DockNewSpaceCard`) uses
   `DSDock` directly. It exists only on the container.
+
+
+## 8. Otto Lab hooks (`LabHooks.swift`)
+
+The review toolbar in Otto Lab reads and bends the design system through four
+hooks that do nothing outside Debug and Lab:
+
+- `.dsInspect(name, detail)` on a component names it for the inspector. Every
+  shared component carries one; add it to a new component too. Lab's own
+  panels set `.environment(\.dsInspectSilenced, true)` so they are not
+  mistaken for the notch.
+- Tokens are `static var … { DSTweak.v("group.name", value) }`, so the Tweaks
+  panel can change them live. A new tweakable token also goes into
+  `LabTweakCatalog` (LabTools/LabTweaksView.swift).
+- `L10n.t` passes through `BreakUI.stretch` (pseudo-localisation).
+- `.labRefreshable()` on the notch root rebuilds it when a tweak changes.
+
+A view that hard-codes a size the tokens already name does not move with the
+knobs. That is one more reason to use the token.

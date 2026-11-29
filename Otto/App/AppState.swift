@@ -106,8 +106,13 @@ class AppState: ObservableObject {
         let content = usesColumn ? panelColumnHeight : todoContentHeight + 8
         // The B3 dock does not hug: one height in every space, Notes and
         // empty lists included, and the list scrolls inside it.
-        let desiredTotal = DockExperiment.isOn ? NotchContainerMetrics.panelHeight
-                                               : notchBarHeight + content
+        // …except for a call's notetaker offer: the notch grows just enough
+        // to hold that one card (Marcello, 2026-11-08).
+        let desiredTotal = DockExperiment.isOn
+            ? (CalendarStore.shared.holdsAlertCard ? NotchContainerMetrics.alertHeight
+                : MeetingRecorder.shared.offer != nil || PushToTalkDictation.shared.isReady
+                ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
+            : notchBarHeight + content
         let cappedTotal = min(desiredTotal, Self.expandedBaseHeight + Self.maxExtraHeight)
         return cappedTotal - Self.expandedBaseHeight
     }
@@ -119,9 +124,13 @@ class AppState: ObservableObject {
     // MARK: - Settings
 
     func updateSettings(_ block: (inout AppSettings) -> Void) {
+        let before = (settings.dictationEnabled, settings.dictationKey)
         block(&settings)
         settings.save()
         applyTheme()
+        if before != (settings.dictationEnabled, settings.dictationKey) {
+            PushToTalkDictation.shared.configure()
+        }
     }
 
     /// Applies the selected app theme. Called on launch and after any settings change.

@@ -22,6 +22,16 @@ struct NotchRootView: View {
     @EnvironmentObject var appState: AppState
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @AppStorage(DockExperiment.key) private var containerDock = false
+    @ObservedObject private var recorder = MeetingRecorder.shared
+    @ObservedObject private var tour = FeatureTour.shared
+    @ObservedObject private var pushToTalk = PushToTalkDictation.shared
+    @ObservedObject private var calendar = CalendarStore.shared
+
+    /// A compact card holds the open notch (the notetaker offer, a dictation
+    /// waiting for Copy, a meeting's alert): narrower, no list, no bar.
+    private var holdsCompactCard: Bool {
+        recorder.offer != nil || pushToTalk.isReady || calendar.holdsAlertCard
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -44,12 +54,10 @@ struct NotchRootView: View {
             if notchLayout == .container, controller.state == .expanded {
                 ContainerMeetingCard(controller: controller)
                     .transition(.opacity.animation(NotchAnimation.contentOut))
-            }
-            // A meeting alert alone shows only its card (alertOnly).
-            if notchLayout == .container, controller.state == .expanded, !controller.alertOnly {
                 // The B3 dock's glass bar, OUTSIDE the silhouette's mask so
                 // the glass can see what is behind it (DockBarLayer).
-                if DockExperiment.isOn(layout: notchLayout, flag: containerDock) {
+                if DockExperiment.isOn(layout: notchLayout, flag: containerDock), !holdsCompactCard,
+                   !tour.isPresented {
                     // Leaves at once on collapse: it is outside the clip
                     // (glass must see the desktop), so it may not linger
                     // over a closing notch. It enters on its own, late.
@@ -65,6 +73,8 @@ struct NotchRootView: View {
         // resolves from this (DesignSystem/Surface.swift).
         .ottoSurface(OttoSurface(notchLayout))
         .coordinateSpace(name: "notchPanelContent")
+        // Otto Lab: a tweak or Break UI rebuilds the tree (LabHooks).
+        .labRefreshable()
         .animation(NotchAnimation.contentHug, value: controller.state)
     }
 
@@ -74,16 +84,19 @@ struct NotchRootView: View {
     /// to being driven by the real state, because growing IS the design.
     private var notchShape: some View {
         NotchShapeView(
-            state: notchLayout == .container && !controller.alertOnly
+            state: notchLayout == .container
                 ? $controller.state
                 : .constant(controller.state == .expanded ? .hovering : controller.state),
             notchSize: controller.notchSize,
-            expandedSize: controller.expandedSize,
+            expandedSize: notchLayout == .container && holdsCompactCard
+                ? CGSize(width: min(NotchContainerMetrics.offerWidth, controller.expandedSize.width),
+                         height: controller.expandedSize.height)
+                : controller.expandedSize,
             // VW-1/VW-2: width fixed, height varies by tab AND by how much
             // content the tab is showing.
             extraExpandedHeight: appState.notchExtraHeight,
             hasPhysicalNotch: controller.hasPhysicalNotch,
-            contentVisible: controller.contentVisible && !controller.alertOnly,
+            contentVisible: controller.contentVisible,
             content: AnyView(expandedContent)
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -91,7 +104,51 @@ struct NotchRootView: View {
 
     @ViewBuilder
     private var expandedContent: some View {
-        if notchLayout == .container {
+        if notchLayout == .container, let call = recorder.offer {
+            // A call's notetaker offer: the notch holds that card and nothing
+            // else — no list, no bar (Marcello, 2026-11-08).
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+                NotetakerOfferCard(call: call)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.vertical, DSSpace.xl)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+        } else if notchLayout == .container, calendar.holdsAlertCard, let meeting = calendar.shownAlert {
+            // A meeting about to start: the notch opens just enough for its
+            // card — Join, and Snooze with the countdown running inside it —
+            // and closes back up with it (Marcello, 2026-11-29).
+            // Right under the housing, no notch-zone band above it: that strip
+            // was empty black the card never used (Marcello, 2026-11-29).
+            VStack(spacing: 0) {
+                PanelMeetingCard(meeting: meeting, isNext: true)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.top, DSSpace.xs)
+                    .padding(.bottom, DSSpace.xl)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .environment(\.colorScheme, .dark)
+            .transition(.opacity)
+        } else if notchLayout == .container, let text = pushToTalk.readyText {
+            // A dictation with nowhere to go: Copy (PushToTalkDictation).
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+                DictationReadyCard(text: text)
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame)
+                    .padding(.vertical, DSSpace.xl)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+        } else if notchLayout == .container, tour.isPresented {
+            // A release's "what's new": the notch holds the carousel and
+            // nothing else, like the notetaker offer.
+            FeatureTourView()
+                .transition(.opacity)
+        } else if notchLayout == .container {
             TodoTabView()
                 // TOP-aligned, explicitly. The default alignment of a max
                 // frame is centre, and the silhouette proposes an ANIMATING
@@ -194,6 +251,8 @@ private struct ContainerMenuLayer: View {
 private struct ContainerMeetingCard: View {
     @ObservedObject var controller: NotchController
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var store = TodoStore.shared
+    @ObservedObject private var recorder = MeetingRecorder.shared
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Drives the entrance: the card drops out of the notch just behind it,
@@ -201,10 +260,14 @@ private struct ContainerMeetingCard: View {
     /// there when the notch opened).
     @State private var entered = false
 
+    @ObservedObject private var pushToTalk = PushToTalkDictation.shared
+    @ObservedObject private var alerts = CalendarStore.shared
+    private var showsMeeting: Bool { recorder.offer == nil && !alerts.holdsAlertCard && meeting != nil }
+
     /// Over a page too, unlike the floating panels: this card hangs BELOW the
     /// silhouette, so it covers nothing. Hiding it inside a note meant a
-    /// notch closed on a note reopened with no meeting, and an alert raised
-    /// over it drew nothing at all (Marcello, 2026-11-26).
+    /// notch closed on a note reopened with no meeting (Marcello,
+    /// 2026-11-26). A snoozed meeting leaves it (CalendarStore.cardMeeting).
     private var meeting: DetectedMeeting? { calendar.cardMeeting }
 
     var body: some View {
@@ -212,17 +275,25 @@ private struct ContainerMeetingCard: View {
         // (Marcello, 2026-10-04: the card was wider than the notch).
         let shape = RoundedRectangle(cornerRadius: controller.containerBottomRadius, style: .continuous)
         VStack(spacing: 0) {
-            // Under the silhouette, or under the hover-size notch when the
-            // alert is shown alone (NotchShapeView: hover is notch + 6).
-            Color.clear.frame(height: (controller.alertOnly ? controller.notchSize.height + 6
-                                                            : controller.containerSilhouetteHeight) + 12)
-            if let meeting {
-                PanelMeetingCard(meeting: meeting, isNext: true)
-                    .padding(PanelMetrics.blockPadding)
-                    .frame(width: controller.containerBodyWidth, alignment: .leading)
-                    .background(shape.fill(Color.black))
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+            Color.clear.frame(height: controller.containerSilhouetteHeight + 12)
+            if showsMeeting || pushToTalk.isLocked {
+                VStack(spacing: DSSpace.m) {
+                    // A locked dictation keeps going while the notch is open
+                    // (Marcello, 2026-11-26): its band comes off the notch
+                    // and hangs under it as a pill, ✕ and ✓ still there.
+                    if pushToTalk.isLocked {
+                        LockedDictationPill(width: controller.notchSize.width + NotchActivityView.bandOutset * 2)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                    }
+                    if showsMeeting, let meeting {
+                        PanelMeetingCard(meeting: meeting, isNext: true)
+                            .padding(PanelMetrics.blockPadding)
+                            .frame(width: controller.containerBodyWidth, alignment: .leading)
+                            .background(shape.fill(Color.black))
+                            .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1)) // ds-allow: the meeting card, moved as it was
+                            .shadow(color: .black.opacity(0.35), radius: 18, y: 8) // ds-allow: the meeting card, moved as it was
+                    }
+                }
                     .background(GeometryReader { card in
                         Color.clear
                             .onAppear { controller.setContainerCardFrame(card.frame(in: .named("notchPanelContent"))) }
@@ -239,7 +310,9 @@ private struct ContainerMeetingCard: View {
         .frame(maxWidth: .infinity)
         .animation(NotchAnimation.contentHug, value: appState.notchExtraHeight)
         .animation(NotchAnimation.contentHug, value: meeting?.id)
-        .onChange(of: meeting == nil) { gone in if gone { controller.setContainerCardFrame(nil) } }
+        .animation(NotchAnimation.contentHug, value: recorder.offer)
+        .animation(NotchAnimation.contentHug, value: pushToTalk.isLocked)
+        .onChange(of: !showsMeeting && !pushToTalk.isLocked) { gone in if gone { controller.setContainerCardFrame(nil) } }
         .onAppear {
             // A beat after the notch starts growing, so the card reads as
             // coming out of it rather than arriving alongside.
@@ -282,6 +355,7 @@ private struct DockBarLayer: View {
             if !editingNote, store.showsSpaceBar, !dock.isCreatingSpace {
                 UpdateAlertCard()
                     .padding(.horizontal, NotchContainerMetrics.barInset)
+                    // Clear of the bar (2026-11-15: 8 read as stuck to it).
                     .padding(.bottom, DSSpace.xl)
                     .frame(width: controller.containerBodyWidth)
                     .onHover { if $0 { controller.cancelCollapse() } }
@@ -327,3 +401,29 @@ private struct DockBarLayer: View {
     }
 }
 
+
+/// The feature carousel inside the open notch, on the dock's grid: as far
+/// from the sides as the bar's round buttons, and from the foot.
+private struct FeatureTourView: View {
+    @ObservedObject private var tour = FeatureTour.shared
+    /// The connect step's words and footer follow the flow and the connection.
+    @ObservedObject private var aiConnection = AIConnection.shared
+    @ObservedObject private var aiFlow = AIConnectFlow.shared
+    @ObservedObject private var controller = NotchController.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
+            DSFeatureCarousel(steps: tour.steps, index: tour.index,
+                              skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
+                              nextTitle: L10n.t("tour.next"), finishTitle: tour.finishTitle,
+                              onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
+                .padding(.horizontal, NotchContainerMetrics.barInFrame)
+                .padding(.bottom, NotchContainerMetrics.barInset - NotchContainerMetrics.frameFootGap)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Its keys (← → ⏎ Esc, 1/2 on the last step): the list, which hosts
+        // the key router, is not mounted while the tour holds the notch.
+        .background(TodoBrowsingKeyHandler())
+    }
+}

@@ -306,6 +306,7 @@ struct AutoSnoozeButton: View {
 /// the stack opens the full list.
 struct PanelMeetingBlock: View {
     @ObservedObject private var calendar = CalendarStore.shared
+    @ObservedObject private var recorder = MeetingRecorder.shared
 
     var body: some View {
         // ONE snapshot per evaluation, and this is a crash fix, not tidying.
@@ -321,8 +322,17 @@ struct PanelMeetingBlock: View {
         // Invisible on a Mac with no meetings, which is every test run here:
         // an empty list always takes the isEmpty branch and never reaches the
         // subscript at all.
-        let list = calendar.cardMeeting.map { [$0] } ?? []
-        content(for: list)
+        if let call = recorder.offer {
+            // A call Otto noticed comes before the calendar's card.
+            NotetakerOfferCard(call: call)
+                .padding(PanelMetrics.blockPadding)
+                .panelBlock(radius: PanelMetrics.meetingRadius)
+                .transition(.opacity)
+        } else {
+            // A snoozed meeting leaves the card (CalendarStore.cardMeeting).
+            let list = calendar.cardMeeting.map { [$0] } ?? []
+            content(for: list)
+        }
     }
 
     @ViewBuilder
@@ -447,6 +457,11 @@ struct PanelMeetingCard: View {
 // MARK: - The whole detached column
 
 struct FloatingPanelsView: View {
+    @ObservedObject private var tour = FeatureTour.shared
+    /// The connect step's footer follows the connection ("Not now" → "Get started").
+    @ObservedObject private var aiConnection = AIConnection.shared
+    @ObservedObject private var aiFlow = AIConnectFlow.shared
+    @ObservedObject private var meetingRecorder = MeetingRecorder.shared
     @ObservedObject private var controller = NotchController.shared
     @ObservedObject private var store = TodoStore.shared
     @ObservedObject private var calendar = CalendarStore.shared
@@ -458,7 +473,8 @@ struct FloatingPanelsView: View {
     /// not stay up above it as a second live panel — the page is the one
     /// surface (top-navigation spec, "Meeting e notes").
     private var showsMeetingCard: Bool {
-        store.panelPath.count == 1 && calendar.cardMeeting != nil
+        MeetingRecorder.shared.offer != nil
+            || (store.panelPath.count == 1 && calendar.cardMeeting != nil)
     }
 
     /// The to-do panel is centred in the screen's usable area rather than
@@ -511,7 +527,21 @@ struct FloatingPanelsView: View {
             // it. It also removes the duplicate: the panel used to draw its
             // own copy of the alert card inside itself, so the same meeting
             // appeared twice, once above the other (Marcello, 2026-08-23).
-            if calendar.activeAlert == nil, !calendar.alertLeaving {
+            if tour.isPresented {
+                // The release's "what's new" in the floating panels too: it
+                // lived only in the notch, so people on panels never saw it.
+                DSFeatureCarousel(steps: tour.steps, index: tour.index,
+                                  skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
+                                  nextTitle: L10n.t("tour.next"), finishTitle: tour.finishTitle,
+                                  onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
+                    .padding(PanelMetrics.blockPadding)
+                    .frame(height: PanelMetrics.todoBlockMaxHeight, alignment: .top)
+                    .panelBlock()
+                    .background(interactiveFrame)
+                    // Its keys (← → ⏎ Esc): the list's router is not mounted.
+                    .background(TodoBrowsingKeyHandler())
+                    .transition(.opacity)
+            } else if calendar.activeAlert == nil, !calendar.alertLeaving {
                 TodoTabView()
                     // FIXED, in the floating panels only.
                     //
