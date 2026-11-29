@@ -457,6 +457,8 @@ struct PanelMeetingCard: View {
 
 struct FloatingPanelsView: View {
     @ObservedObject private var tour = FeatureTour.shared
+    /// The connect step's footer follows the connection ("Not now" → "Get started").
+    @ObservedObject private var aiConnection = AIConnection.shared
     @ObservedObject private var meetingRecorder = MeetingRecorder.shared
     @ObservedObject private var controller = NotchController.shared
     @ObservedObject private var store = TodoStore.shared
@@ -528,7 +530,8 @@ struct FloatingPanelsView: View {
                 // lived only in the notch, so people on panels never saw it.
                 DSFeatureCarousel(steps: tour.steps, index: tour.index,
                                   skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
-                                  nextTitle: L10n.t("tour.next"), finishTitle: L10n.t("tour.start"),
+                                  nextTitle: L10n.t("tour.next"), finishTitle: tour.finishTitle,
+                              finishIsQuiet: tour.finishIsQuiet,
                                   onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
                     .padding(PanelMetrics.blockPadding)
                     .frame(height: PanelMetrics.todoBlockMaxHeight, alignment: .top)

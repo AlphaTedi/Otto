@@ -406,6 +406,8 @@ private struct DockBarLayer: View {
 /// from the sides as the bar's round buttons, and from the foot.
 private struct FeatureTourView: View {
     @ObservedObject private var tour = FeatureTour.shared
+    /// The connect step's footer follows the connection ("Not now" → "Get started").
+    @ObservedObject private var aiConnection = AIConnection.shared
     @ObservedObject private var controller = NotchController.shared
 
     var body: some View {
@@ -413,7 +415,8 @@ private struct FeatureTourView: View {
             Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
             DSFeatureCarousel(steps: tour.steps, index: tour.index,
                               skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
-                              nextTitle: L10n.t("tour.next"), finishTitle: L10n.t("tour.start"),
+                              nextTitle: L10n.t("tour.next"), finishTitle: tour.finishTitle,
+                              finishIsQuiet: tour.finishIsQuiet,
                               onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
                 .padding(.horizontal, NotchContainerMetrics.barInFrame)
                 .padding(.bottom, NotchContainerMetrics.barInset - NotchContainerMetrics.frameFootGap)

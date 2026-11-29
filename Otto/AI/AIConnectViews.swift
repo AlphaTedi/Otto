@@ -104,19 +104,34 @@ struct AIConnectRows: View {
     @ObservedObject private var account = ChatGPTAccount.shared
     @Environment(\.dsPalette) private var palette
 
+    /// Laid out like the onboarding's step (Marcello, 2026-11-29): one card
+    /// per AI, "or" between them — a choice of one, not a checklist — and
+    /// the reassurance that it can wait, under them.
     var body: some View {
-        VStack(spacing: DSSpace.xs) {
+        VStack(alignment: .leading, spacing: DSSpace.l) {
             ForEach(Array(connection.offered.enumerated()), id: \.element) { index, engine in
-                row(engine, index: index)
+                if index > 0 {
+                    HStack(spacing: DSSpace.l) {
+                        Rectangle().fill(palette.hairline).frame(height: DSSize.hairline)
+                        Text(L10n.t("ai.connect.or")).font(DSType.caption).foregroundStyle(palette.textTertiary)
+                        Rectangle().fill(palette.hairline).frame(height: DSSize.hairline)
+                    }
+                }
+                card(engine, index: index)
             }
+            Text(L10n.t("ai.connect.later"))
+                .font(DSType.caption)
+                .foregroundStyle(palette.textTertiary)
+                .padding(.top, DSSpace.xs)
         }
         .frame(maxWidth: DSSize.controlXL * 9)
         .padding(DSSpace.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Motion.appear, value: connection.engines)
         .onAppear { connection.refreshIfStale() }
     }
 
-    private func row(_ engine: AIEngine, index: Int) -> some View {
+    private func card(_ engine: AIEngine, index: Int) -> some View {
         let step = connection.step(for: engine)
         return HStack(spacing: DSSpace.l) {
             VStack(alignment: .leading, spacing: DSSpace.xxs) {
@@ -135,16 +150,17 @@ struct AIConnectRows: View {
                     Text(AIConnection.title(of: step, engine: engine)).font(DSType.meta).foregroundStyle(palette.textSecondary)
                 }
             } else {
+                // No number keycap (as in the onboarding); 1 / 2 in its tooltip.
                 PrimaryActionButton(title: AIConnection.title(of: step, engine: engine),
-                                    variant: step == .install ? .ghost : .primary, size: .xs) {
+                                    variant: step == .install ? .outline : .primary, size: .sm) {
                     connection.act(on: engine)
                 }
                 .ottoTooltip(AIConnection.title(of: step, engine: engine), shortcut: "\(index + 1)")
                 .fixedSize()
             }
         }
-        .padding(.horizontal, DSSpace.l)
-        .frame(height: DSSize.controlXL + DSSpace.m)
+        .padding(.horizontal, DSSpace.xxl)
+        .padding(.vertical, DSSpace.xl)
         // A lighter slab than the card it sits on (the carousel's media).
         .background(DSShape.squircle(DSRadius.row).fill(palette.rowFocus))
         .animation(Motion.appear, value: step)

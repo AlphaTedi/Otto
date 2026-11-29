@@ -94,6 +94,12 @@ final class FeatureTour: ObservableObject {
         withAnimation(Motion.contentHug) { current = nil }
     }
 
+    /// The connect step with nothing connected: "Not now", quiet — Connect
+    /// is the way on (Marcello, 2026-11-29: "Get started" as the main button
+    /// made the step look skippable, and people would skip it).
+    var finishIsQuiet: Bool { current?.id == Tour.aiPowers.id && AIConnection.shared.activeEngine == nil }
+    var finishTitle: String { L10n.t(finishIsQuiet ? "tour.notNow" : "tour.start") }
+
     /// The last step is "Connect your AI" in the tours that end with it.
     private var onConnectStep: Bool { current?.id == Tour.aiPowers.id && index == steps.count - 1 }
 

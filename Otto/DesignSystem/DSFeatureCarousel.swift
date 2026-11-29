@@ -49,6 +49,9 @@ struct DSFeatureCarousel: View {
     var backTitle = "Back"
     var nextTitle = "Next"
     var finishTitle = "Get started"
+    /// The last step's own action is in its picture (Connect): the footer's
+    /// finish steps back to an outline so it does not read as the way on.
+    var finishIsQuiet = false
     let onBack: () -> Void
     let onNext: () -> Void
     let onSkip: () -> Void
@@ -109,7 +112,8 @@ struct DSFeatureCarousel: View {
                     index == 0 ? onSkip() : onBack()
                 }
                 .ottoTooltip(index == 0 ? skipTitle : backTitle, shortcut: index == 0 ? "esc" : "\u{2190}")
-                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}", size: .sm,
+                PrimaryActionButton(title: isLast ? finishTitle : nextTitle, shortcutHint: "\u{23CE}",
+                                    variant: isLast && finishIsQuiet ? .outline : .primary, size: .sm,
                                     action: onNext)
             }
             .padding(.top, DSSpace.xxl)
