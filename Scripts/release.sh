@@ -73,6 +73,12 @@ esac
 # reports the same number, installed copies conclude they are current and no
 # update ever appears — so this is not cosmetic.
 TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+# release-notes/<tag>.md: header lines (featured-*) above `---`, notes below.
+NOTES_FILE="release-notes/$TAG.md"
+NOTES_BODY=""
+if [ -n "$TAG" ] && [ -f "$NOTES_FILE" ]; then
+    NOTES_BODY="$OUT/release-notes.md"
+fi
 if [ -z "$TAG" ]; then
     echo "  No git tag found. Tag the release first:  git tag -a v1.6.0 -m '...'"
     exit 1
@@ -277,6 +283,10 @@ xcrun stapler staple "$DMG" 2>&1 | tail -1 | sed 's/^/   /'
 # only on this Mac (Marcello, 2026-08-04).
 echo
 echo "8. Publishing to GitHub"
+# The notes: everything after the file's `---` line.
+if [ -n "$NOTES_BODY" ]; then
+    awk 'found; /^---$/ { found = 1 }' "$NOTES_FILE" > "$NOTES_BODY"
+fi
 # The same disk image under a fixed name too, so one link always serves the
 # newest build: github.com/AlphaTedi/Otto/releases/latest/download/Otto.dmg
 # (the website's Download button, 2026-11-03).
@@ -288,14 +298,22 @@ elif [ -z "$TAG" ]; then
     echo "   No git tag found; tag the commit first, or upload manually."
 elif gh release view "$TAG" > /dev/null 2>&1; then
     gh release upload "$TAG" "$DMG" "$OUT/Otto.dmg" "$OUT/Otto.zip" --clobber
+    [ -n "$NOTES_BODY" ] && gh release edit "$TAG" --notes-file "$NOTES_BODY"
     echo "   Updated $TAG"
 else
     # CREATE it, do not print advice. Printing advice is how an appcast got
     # published pointing at a release that did not exist — every installed copy
     # would have been offered an update it could not download
     # (Marcello, 2026-08-04).
-    gh release create "$TAG" "$DMG" "$OUT/Otto.dmg" "$OUT/Otto.zip" \
-        --title "Otto ${TAG#v}" --generate-notes
+    # The release's own words when release-notes/<tag>.md exists (the part
+    # after its `---` line), GitHub's generated list otherwise.
+    if [ -n "$NOTES_BODY" ]; then
+        gh release create "$TAG" "$DMG" "$OUT/Otto.dmg" "$OUT/Otto.zip" \
+            --title "Otto ${TAG#v}" --notes-file "$NOTES_BODY"
+    else
+        gh release create "$TAG" "$DMG" "$OUT/Otto.dmg" "$OUT/Otto.zip" \
+            --title "Otto ${TAG#v}" --generate-notes
+    fi
     echo "   Created $TAG"
 fi
 
@@ -324,6 +342,30 @@ else
     if [ -f "$FEEDDIR/appcast.xml" ]; then
         cp "$FEEDDIR/appcast.xml" appcast.xml
         echo "   appcast.xml updated"
+        # The featured banner: release-notes/<tag>.md's featured-* lines into
+        # the newest item as <otto:featured…>. Only the archive is signed
+        # (sparkle:edSignature), so adding elements to the item is safe.
+        if [ -f "$NOTES_FILE" ] && grep -q "^featured-title:" "$NOTES_FILE"; then
+            python3 -I - "$NOTES_FILE" appcast.xml <<'PY'
+import sys, html
+notes, feed = sys.argv[1], sys.argv[2]
+head = open(notes).read().split("\n---", 1)[0]
+fields = {}
+for line in head.splitlines():
+    if ":" in line:
+        k, v = line.split(":", 1)
+        fields[k.strip()] = v.strip()
+names = {"featured-title": "featuredTitle", "featured-subtitle": "featuredSubtitle", "featured-video": "featuredVideo"}
+xml = open(feed).read()
+if "xmlns:otto=" not in xml:
+    xml = xml.replace("<rss ", '<rss xmlns:otto="https://github.com/AlphaTedi/Otto/xml-namespaces/release" ', 1)
+extra = "".join(f"            <otto:{names[k]}>{html.escape(v)}</otto:{names[k]}>\n"
+                for k, v in fields.items() if k in names and v)
+xml = xml.replace("        </item>", extra + "        </item>", 1)
+open(feed, "w").write(xml)
+PY
+            echo "   featured banner: $(grep -m1 '^featured-title:' "$NOTES_FILE" | sed 's/^featured-title: *//')"
+        fi
     fi
 fi
 

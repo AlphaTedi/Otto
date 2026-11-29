@@ -48,6 +48,19 @@ final class UpdateController: ObservableObject {
         /// A short looping clip; nil plays the built-in AI scene.
         var video: URL? = nil
     }
+
+    /// The feed says which release is featured: `<otto:featuredTitle>` and
+    /// `<otto:featuredSubtitle>` (and optionally `<otto:featuredVideo>`) in its
+    /// appcast item, written by Scripts/release.sh from release-notes/<tag>.md.
+    /// Read by the INSTALLED copy — so a release can only be featured to
+    /// copies new enough to read this (1.77.1 on).
+    nonisolated static func featured(in item: SUAppcastItem) -> Featured? {
+        let properties = item.propertiesDictionary
+        guard let title = properties["otto:featuredTitle"] as? String, !title.isEmpty else { return nil }
+        let subtitle = properties["otto:featuredSubtitle"] as? String ?? ""
+        let video = (properties["otto:featuredVideo"] as? String).flatMap(URL.init(string:))
+        return Featured(title: title, subtitle: subtitle, video: video)
+    }
     @Published var featured: Featured?
     /// "Not now" on the banner: hidden until the next version.
     @Published private(set) var dismissedVersion: String?
@@ -202,6 +215,7 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
             guard !updater.automaticallyDownloadsUpdates else { return }
             // A check the banner started is already past "available".
             if case .idle = UpdateController.shared.phase {
+                UpdateController.shared.featured = UpdateController.featured(in: item)
                 UpdateController.shared.move(to: .available(version: item.displayVersionString))
             }
         }
@@ -214,11 +228,13 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         let version = item.displayVersionString
+        let featured = UpdateController.featured(in: item)
         Logger(subsystem: "com.notchsnap.app", category: "updates")
             .notice("update \(version, privacy: .public) downloaded, offered in the notch")
         Task { @MainActor in
             let updates = UpdateController.shared
             updates.installNow = immediateInstallHandler
+            updates.featured = featured
             switch updates.phase {
             case .idle, .available: updates.move(to: .available(version: version))
             default: break

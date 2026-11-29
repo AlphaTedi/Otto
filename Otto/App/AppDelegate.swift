@@ -95,6 +95,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // AI powers: notice calls to offer the notetaker (it idles while the
         // experiment is off).
         CallDetector.shared.start()
+        // The release's "what's new", on its own once the notch is set up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            FeatureTour.shared.presentAfterUpdateIfDue()
+        }
         // Dictation anywhere: the held key (needs Input Monitoring).
         PushToTalkDictation.shared.configure()
         #if DEBUG

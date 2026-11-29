@@ -61,6 +61,16 @@ final class FeatureTour: ObservableObject {
         lastShown = .aiPowers
     }
 
+    /// Right after an update (Sparkle relaunches Otto into the new version):
+    /// the notch opens on the tour by itself, a beat after launch, instead of
+    /// waiting for the first deliberate open (Marcello, 2026-11-29: "as soon
+    /// as you update, the steps of the new features come up"). Shown once —
+    /// closing it marks it seen.
+    func presentAfterUpdateIfDue() {
+        guard releaseTourDue, !OnboardingWindowController.isShowing else { return }
+        present(.aiPowers)
+    }
+
     /// Marks a tour seen without showing it.
     func markSeen(_ tour: Tour) {
         var seen = UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []
