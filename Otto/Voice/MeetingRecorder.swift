@@ -98,7 +98,12 @@ final class MeetingRecorder: ObservableObject {
         return true
     }
 
-    private let engine = AVAudioEngine()
+    // A fresh engine for every recording. A reused one keeps the input
+    // format it first saw; when the microphone changes in between (AirPods
+    // drop to their call format as a meeting starts), installTap with that
+    // stale format raises an Objective-C exception Swift cannot catch, and
+    // the app went down (1.77.2, the second meeting recording).
+    private var engine = AVAudioEngine()
     private var mine: TranscriptStream?
     private var theirs: TranscriptStream?
     private var tap: AnyObject?
@@ -127,6 +132,7 @@ final class MeetingRecorder: ObservableObject {
             mine.start()
             self.mine = mine
 
+            engine = AVAudioEngine()
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {

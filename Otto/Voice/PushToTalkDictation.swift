@@ -51,7 +51,7 @@ final class PushToTalkDictation: ObservableObject {
     func configure() {
         let settings = AppState.shared.settings
         let key = PushToTalkKey.shared
-        guard AIExperiment.isOn, settings.dictationEnabled else { key.stop(); return }
+        guard AIExperiment.isOn, settings.dictationEnabled else { key.stop(); retryUntilListening(); return }
         key.onPress = { PushToTalkDictation.shared.begin() }
         key.onRelease = { PushToTalkDictation.shared.end() }
         // Esc cancels from any app — but not while the notch is open: there
@@ -66,6 +66,24 @@ final class PushToTalkDictation: ObservableObject {
         // touched when the key itself changed.
         if !key.isRunning { key.start(key: settings.dictationKey) }
         else if key.key != settings.dictationKey { key.change(to: settings.dictationKey) }
+        retryUntilListening()
+    }
+
+    /// Otto lives in the notch, so it is rarely the active app when the
+    /// person comes back from granting Input Monitoring in System Settings:
+    /// `applicationDidBecomeActive` never fired and Fn stayed dead until a
+    /// relaunch (another Mac, 2026-11-30). While the key should listen and
+    /// does not, look again every few seconds.
+    private var retry: Timer?
+    private func retryUntilListening() {
+        let wanted = AIExperiment.isOn && AppState.shared.settings.dictationEnabled
+        guard wanted, !PushToTalkKey.shared.isRunning else {
+            retry?.invalidate(); retry = nil; return
+        }
+        guard retry == nil else { return }
+        retry = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+            MainActor.assumeIsolated { PushToTalkDictation.shared.configure() }
+        }
     }
 
     // MARK: Flow

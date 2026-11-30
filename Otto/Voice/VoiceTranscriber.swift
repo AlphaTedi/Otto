@@ -59,7 +59,12 @@ final class VoiceTranscriber: ObservableObject {
     /// How many bars the waveform keeps.
     static let levelHistory = 64
 
-    private let engine = AVAudioEngine()
+    // A fresh engine for every recording. A reused one keeps the input
+    // format it first saw; when the microphone changes in between (AirPods
+    // drop to their call format as a meeting starts), installTap with that
+    // stale format raises an Objective-C exception Swift cannot catch, and
+    // the app went down (1.77.2, the second meeting recording).
+    private var engine = AVAudioEngine()
     private var recording: URL?
     private var writer: RecordingWriter?
 
@@ -85,8 +90,23 @@ final class VoiceTranscriber: ObservableObject {
     static func requestAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
         if SFSpeechRecognizer.authorizationStatus() == .authorized { return .authorized }
         return await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+            askSpeech { continuation.resume(returning: $0) }
         }
+    }
+
+    // TCC answers these prompts on a background queue. A closure written
+    // inside this @MainActor class is main-actor isolated, and Swift 6 traps
+    // when it runs off the main thread (the 1.77.2 crash on starting a
+    // meeting recording). These helpers take an explicitly @Sendable,
+    // nonisolated callback instead.
+    nonisolated private static func askSpeech(
+        _ done: @escaping @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void
+    ) {
+        SFSpeechRecognizer.requestAuthorization(done)
+    }
+
+    nonisolated private static func askMicrophone(_ done: @escaping @Sendable (Bool) -> Void) {
+        AVCaptureDevice.requestAccess(for: .audio, completionHandler: done)
     }
 
     /// Microphone access is a SEPARATE grant from speech recognition. Without
@@ -97,7 +117,7 @@ final class VoiceTranscriber: ObservableObject {
         case .authorized: return true
         case .notDetermined:
             return await withCheckedContinuation { continuation in
-                AVCaptureDevice.requestAccess(for: .audio) { continuation.resume(returning: $0) }
+                askMicrophone { continuation.resume(returning: $0) }
             }
         default: return false
         }
@@ -117,6 +137,7 @@ final class VoiceTranscriber: ObservableObject {
         level = 0
         levels = []
 
+        engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         // A zero sample rate OR zero channels means there's no usable input
