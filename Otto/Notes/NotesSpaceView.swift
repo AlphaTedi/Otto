@@ -1170,22 +1170,17 @@ private struct NoteDetailView: View {
                 // old well-shaped title bar is not drawn as well.
                 contextBar
             }
-            if note.meetingContext != nil {
+            if note.meetingContext != nil && usesDock {
                 // The dock: Record sits beside the title and the meeting's
                 // to-dos are in its summary; Previous and Link are gone
                 // (Marcello, 2026-11-26).
-                if !usesDock { MeetingContextControls(note: note) }
-                if usesDock { MeetingAIScroll(note: note) } else { MeetingAIBlock(note: note) }
+                meetingPage
+            } else {
+            if note.meetingContext != nil {
+                MeetingContextControls(note: note)
+                MeetingAIBlock(note: note)
             }
-            if vault.mirrorError {
-                Text(L10n.t("meeting.mirrorFailed")).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary).padding(.horizontal, 22)
-            }
-            if let error = store.saveError {
-                HStack {
-                    Text(error).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary)
-                    Button(L10n.t("meeting.retry")) { store.saveNow() }
-                }.padding(.horizontal, 22)
-            }
+            saveProblems
 
             // Editable in place — no separate edit mode, no Save button. The
             // note is the editor, and now a rich one: NoteBodyView is an
@@ -1224,6 +1219,8 @@ private struct NoteDetailView: View {
                             .frame(height: 28)
                     }
                 )
+            }
+
 
             if note.meetingContext != nil && editor.pickerTarget == nil && !usesDock { MeetingTasksView(note: note) }
             if let target = editor.pickerTarget {
@@ -1387,6 +1384,44 @@ private struct NoteDetailView: View {
         .padding(.top, isContainer ? 16 : 24)
         .padding(.bottom, isContainer ? 24 : SpaceChrome.cornerInset)
         .frame(height: NotesMetrics.bottomBarHeight, alignment: .top)
+    }
+
+    @ViewBuilder private var saveProblems: some View {
+        if vault.mirrorError {
+            Text(L10n.t("meeting.mirrorFailed")).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary).padding(.horizontal, 22) // ds-allow: moved as it was, the meeting column
+        }
+        if let error = store.saveError {
+            HStack {
+                Text(error).font(DSFont.checklistItem).foregroundStyle(DSColor.textSecondary)
+                Button(L10n.t("meeting.retry")) { store.saveNow() }
+            }.padding(.horizontal, 22) // ds-allow: moved as it was, the meeting column
+        }
+    }
+
+    /// A meeting note in the dock: the summary, the transcript and the note's
+    /// own text are ONE page, scrolling all the way down under the bar into
+    /// its blur, as the lists do. The summary used to sit in a well of its
+    /// own (260 high) with the transcript in a second one (180) inside it,
+    /// and an open transcript was cut off mid-panel, as by a black mask
+    /// (Marcello, 2026-11-30).
+    private var meetingPage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                MeetingAIBlock(note: note, transcriptScrolls: false)
+                saveProblems
+                // The text view as tall as its text (plus a line, so the
+                // line being typed never scrolls inside it): the page scrolls,
+                // not the editor.
+                NoteBodyView(noteID: note.id, markdown: $body_, colorScheme: colorScheme, embedded: true) { range, phrase in
+                    NoteEditorController.shared.pickerTarget = (range, phrase)
+                }
+                    .onChange(of: body_) { store.setBody($0, for: note.id) }
+                    .padding(.horizontal, NotchContainerMetrics.contentInFrame - 28)
+                    .frame(height: max(editor.contentHeight + DSSpace.xxl * 3, DSSpace.xxl * 5)) // ds-allow: insets + a line; room to click into an empty note
+                Color.clear.frame(height: NotchContainerMetrics.listTravel)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var editorViewportHeight: CGFloat {

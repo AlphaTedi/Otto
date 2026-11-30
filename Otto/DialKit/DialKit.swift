@@ -112,6 +112,11 @@ final class DialKit {
                         + "active=\(call.map { "\($0.appName) \($0.bundleID)" } ?? "-") "
                         + "offer=\(MeetingRecorder.shared.offer?.appName ?? "-") " + CallDetector.shared.debugState + "\n"
                     try? line.write(toFile: "/tmp/otto-call.txt", atomically: true, encoding: .utf8)
+                } else if command.hasPrefix("stretch ") {
+                    // The open notch pulled down (1) or back (0), as ⌥⌘↓ / ⌥⌘↑.
+                    NotchStretch.shared.set(stretched: command.hasSuffix("1"))
+                } else if command == "transcript" {
+                    NotificationCenter.default.post(name: MeetingAIBlock.labOpenTranscript, object: nil)
                 } else if command == "ptt-end" {
                     PushToTalkDictation.shared.end()
                 } else if command == "ptt-doubletap" {

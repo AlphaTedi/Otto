@@ -862,6 +862,9 @@ class NotchController: ObservableObject {
         Task { @MainActor in
             guard self.state == .expanded else { return }
             guard !self.isDragSessionActive else { return }
+            // The Save dialog taking the focus is not attention leaving: it
+            // belongs to the note behind it.
+            guard !self.isPresentingDialog else { return }
             // A live meeting alert used to return here, which is what made an
             // interruption into a modal: clicking another app did nothing,
             // the notch stayed over whatever was underneath, and the only way
@@ -904,6 +907,12 @@ class NotchController: ObservableObject {
                         self.handleClick(at: location, inNotchWindow: false)
                         return
                     }
+                    // The Save dialog (Download .md) is drawn by another
+                    // process on current macOS (the open/save panel
+                    // service), so a click in it arrives HERE, as a click
+                    // in another app — and closed the note it was saving
+                    // (Marcello, 2026-11-30).
+                    if self.isPresentingDialog { return }
                     if isLeftDown { self.armDragCatcher() }
                     // Global monitor = the click landed in ANOTHER app or the
                     // desktop. Even if that window overlaps the card's screen
@@ -933,6 +942,16 @@ class NotchController: ObservableObject {
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
+            // ⌥⌘↓ pulls the open notch down, ⌥⌘↑ puts it back (NotchStretch).
+            if event.keyCode == 125 || event.keyCode == 126,
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option] {
+                let down = event.keyCode == 125
+                let handled = MainActor.assumeIsolated { () -> Bool in
+                    guard self.state == .expanded, DockExperiment.isOn else { return false }
+                    return NotchStretch.shared.set(stretched: down)
+                }
+                if handled { return nil }
+            }
             if event.keyCode == 53 { // escape — close the notch even while
                                      // engaged (engagement blocks auto-collapse)
                 let handled = MainActor.assumeIsolated { () -> Bool in
@@ -1507,6 +1526,8 @@ class NotchController: ObservableObject {
         if CalendarStore.shared.activeAlert != nil { return true }
         // A dialog Otto opened (Download .md) keeps the panel it belongs to.
         if isPresentingDialog { return true }
+        // The hand pulling the notch down (NotchStretch) may wander past it.
+        if NotchStretch.shared.isDragging { return true }
         guard let panel else { return false }
         if panel.isKeyWindow { return true }
         if let key = NSApp.keyWindow, key.parent === panel { return true }

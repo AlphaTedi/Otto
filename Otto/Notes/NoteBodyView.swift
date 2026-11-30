@@ -18,6 +18,9 @@ struct NoteBodyView: NSViewRepresentable {
     /// dark/light treatment). Dynamic AppKit colors then resolve to the wrong
     /// ink when a user starts a fresh typing run.
     let colorScheme: ColorScheme
+    /// Inside a page that scrolls it (a meeting note in the dock): sized to
+    /// its text by the host, it hands scrolling to that page.
+    var embedded = false
     /// A click landed on an underlined phrase — the picker's cue.
     var onActionTapped: ((NSRange, String) -> Void)?
 
@@ -92,6 +95,13 @@ struct NoteBodyView: NSViewRepresentable {
         NotchContentFade.apply(to: scroll, appeared: context.environment.notchContentAppeared)
         guard let view = scroll.documentView as? ActionTextView else { return }
         applyAppearance(to: view)
+        view.passesScroll = embedded
+        // Sized to its text from outside, a beat behind the typing: never
+        // left scrolled inside itself, or the first line would hide.
+        if embedded, scroll.contentView.bounds.origin.y != 0 {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
         context.coordinator.parent = self
         view.noteID = noteID
         NoteEditorController.shared.textView = view
@@ -245,6 +255,16 @@ final class ActionTextView: NSTextView {
     var noteID: UUID?
     var onHeightChange: ((CGFloat) -> Void)?
     private var measuredHeight: CGFloat = 0
+    /// The page around it scrolls, not this view (NoteBodyView.embedded).
+    var passesScroll = false
+
+    override func scrollWheel(with event: NSEvent) {
+        if passesScroll, let page = enclosingScrollView?.nextResponder {
+            page.scrollWheel(with: event)
+        } else {
+            super.scrollWheel(with: event)
+        }
+    }
 
     override func layout() {
         super.layout()

@@ -72,6 +72,9 @@ class AppState: ObservableObject {
     /// "as far down as it can go without touching the Dock".
     static let bottomInset: CGFloat = 40
 
+    /// The tallest the open notch can be: just above the Dock.
+    static var maxPanelTotal: CGFloat { expandedBaseHeight + maxExtraHeight }
+
     static var maxExtraHeight: CGFloat {
         guard let screen = NSScreen.main else { return 372 }
         let floor = screen.visibleFrame.minY + bottomInset
@@ -113,7 +116,13 @@ class AppState: ObservableObject {
                 : MeetingRecorder.shared.offer != nil || PushToTalkDictation.shared.isReady
                 ? NotchContainerMetrics.offerHeight : NotchContainerMetrics.panelHeight)
             : notchBarHeight + content
-        let cappedTotal = min(desiredTotal, Self.expandedBaseHeight + Self.maxExtraHeight)
+        // Pulled down by its grabber (NotchStretch): the dock's own panel
+        // only, and allowed a little past the floor while the hand pulls.
+        let stretch = NotchStretch.shared.extra
+        if DockExperiment.isOn, desiredTotal == NotchContainerMetrics.panelHeight, stretch != 0 {
+            return NotchContainerMetrics.panelHeight + stretch - Self.expandedBaseHeight
+        }
+        let cappedTotal = min(desiredTotal, Self.maxPanelTotal)
         return cappedTotal - Self.expandedBaseHeight
     }
 

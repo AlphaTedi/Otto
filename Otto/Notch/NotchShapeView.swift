@@ -266,8 +266,9 @@ struct NotchShapeView: View {
             .animation(shapeAnimation, value: state)
             // Hugging height (§8.3): the silhouette grows/shrinks on the SAME
             // spring as row enter/exit, so container and content move as one.
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : NotchAnimation.contentHug,
-                       value: extraExpandedHeight)
+            // …or none while a hand pulls it, and the throw's own spring
+            // after (NotchStretch).
+            .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion), value: extraExpandedHeight)
             .onChange(of: state) { newState in
                 if !reduceMotion {
                     runSquishAnimation(for: newState)
@@ -368,7 +369,7 @@ struct NotchShapeView: View {
                         .scaleEffect(x: squishScaleX, y: squishScaleY, anchor: .top)
                         // Content window + clip mask track the hugging
                         // silhouette on the same spring (§8.4).
-                        .animation(reduceMotion ? .easeInOut(duration: 0.15) : NotchAnimation.contentHug,
+                        .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion),
                                    value: extraExpandedHeight)
                     }
             }
