@@ -125,12 +125,14 @@ class AppState: ObservableObject {
 
     func updateSettings(_ block: (inout AppSettings) -> Void) {
         let before = (settings.dictationEnabled, settings.dictationKey)
+        let shortcutsBefore = settings.shortcuts
         block(&settings)
         settings.save()
         applyTheme()
         if before != (settings.dictationEnabled, settings.dictationKey) {
             PushToTalkDictation.shared.configure()
         }
+        if shortcutsBefore != settings.shortcuts { HotkeyManager.shared.reload() }
     }
 
     /// Applies the selected app theme. Called on launch and after any settings change.

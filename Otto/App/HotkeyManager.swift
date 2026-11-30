@@ -19,12 +19,16 @@ class HotkeyManager {
 
     /// The global new-to-do shortcut as it is shown to people. One source for
     /// every place that prints it — the onboarding once showed ⌥⌘N, which was
-    /// never the binding.
-    static let quickEntryDisplay = "\u{2303}\u{21E7}N"
+    /// never the binding. Follows what was recorded in Settings › Shortcuts.
+    static var quickEntryDisplay: String { ShortcutAction.newTodo.combo?.display ?? "" }
 
     /// False when another app already owns ⌃⇧N and the registration failed —
     /// the onboarding then offers a way past its shortcut step (v3 §4.4).
     private(set) var quickEntryRegistered = false
+
+    /// Shortcuts macOS refused (another app owns the combination), for
+    /// Settings to say so beside them.
+    private(set) var refused: Set<ShortcutAction> = []
 
     private var hotKeyRefs: [EventHotKeyRef?] = []
     private var eventHandler: EventHandlerRef?
@@ -36,6 +40,16 @@ class HotkeyManager {
     }()
 
     // Hot key IDs
+    private static func id(for action: ShortcutAction) -> HotKeyID {
+        switch action {
+        case .newTodo: return .openNotes
+        case .toggleNewTodo: return .quickEntry
+        case .openTodos: return .openTodos
+        case .openNotes: return .openNotesSpace
+        case .openVoice: return .openVoice
+        }
+    }
+
     private enum HotKeyID: UInt32 {
         case openNotes = 6        // ⌃⇧N — expand notch on the Notes tab
         case quickEntry = 8       // ⌥Space — global to-do quick entry (KB-1)
@@ -87,32 +101,62 @@ class HotkeyManager {
 
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandler)
 
-        // Ctrl+Shift modifier mask for Otto's own navigation shortcuts.
-        let ctrlShift = UInt32(controlKey | shiftKey)
-
-        registerHotKey(id: .openNotes, keyCode: UInt32(kVK_ANSI_N), modifiers: ctrlShift)
-        // KB-1: global quick entry, independent of whether the notch is open.
-        // ⌥⌘N, not ⌥Space: launcher apps (Raycast, Alfred) claim ⌥Space by
-        // default, so it silently never reached us on machines running one.
-        registerHotKey(id: .quickEntry, keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(optionKey | cmdKey))
-        registerHotKey(id: .openTodos, keyCode: UInt32(kVK_ANSI_T), modifiers: ctrlShift)
-        // E, not N. ⌃⇧N is registered above and reassigned to quick capture,
-        // and it is the one onboarding teaches — taking it back for Notes
-        // would break the only shortcut every user has been shown.
-        registerHotKey(id: .openNotesSpace, keyCode: UInt32(kVK_ANSI_E), modifiers: ctrlShift)
-        // D for dictation: the Voice page (meeting notes and dictations).
-        registerHotKey(id: .openVoice, keyCode: UInt32(kVK_ANSI_D), modifiers: ctrlShift)
-
+        // Each from Settings › Shortcuts, or its default (ShortcutAction):
+        // ⌃⇧N new to-do, ⌥⌘N the new to-do field, ⌃⇧T To-dos, ⌃⇧E Notes
+        // (E, not N: ⌃⇧N is the one onboarding teaches), ⌃⇧D Voice.
+        registerAll()
         print("[HotkeyManager] Carbon hot keys registered. No Accessibility permission needed.")
     }
 
-    func stop() {
-        for ref in hotKeyRefs {
-            if let ref = ref {
-                UnregisterEventHotKey(ref)
+    private func registerAll() {
+        quickEntryRegistered = false
+        refused = []
+        for action in ShortcutAction.allCases {
+            guard let combo = action.combo else { continue }
+            if !registerHotKey(id: Self.id(for: action), keyCode: combo.keyCode, modifiers: combo.modifiers) {
+                refused.insert(action)
             }
         }
+    }
+
+    private func unregisterAll() {
+        for ref in hotKeyRefs { if let ref { UnregisterEventHotKey(ref) } }
         hotKeyRefs.removeAll()
+    }
+
+    /// A shortcut was recorded: the new set, at once.
+    func reload() {
+        guard eventHandler != nil, !isSuspended else { return }
+        unregisterAll()
+        registerAll()
+    }
+
+    /// Settings is recording a shortcut: none of Otto's fire meanwhile, so
+    /// pressing ⌃⇧N records it instead of opening the notch.
+    private(set) var isSuspended = false
+    func suspend() {
+        guard !isSuspended else { return }
+        isSuspended = true
+        unregisterAll()
+    }
+    func resume() {
+        guard isSuspended else { return }
+        isSuspended = false
+        reload()
+    }
+
+    /// Would macOS give us this combination? Registered for a moment under a
+    /// spare id and released; false when another app holds it.
+    func isFree(_ combo: KeyCombo) -> Bool {
+        let probe = EventHotKeyID(signature: signature, id: 99)
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(combo.keyCode, combo.modifiers, probe, GetApplicationEventTarget(), 0, &ref)
+        if let ref { UnregisterEventHotKey(ref) }
+        return status == noErr
+    }
+
+    func stop() {
+        unregisterAll()
         setJoinHotKey(false)
 
         if let handler = eventHandler {
@@ -123,16 +167,18 @@ class HotkeyManager {
 
     // MARK: - Register a single hot key
 
-    private func registerHotKey(id: HotKeyID, keyCode: UInt32, modifiers: UInt32) {
+    @discardableResult
+    private func registerHotKey(id: HotKeyID, keyCode: UInt32, modifiers: UInt32) -> Bool {
         let hotKeyID = EventHotKeyID(signature: signature, id: id.rawValue)
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref)
         if status == noErr {
             hotKeyRefs.append(ref)
             if id == .openNotes { quickEntryRegistered = true }
-        } else {
-            print("[HotkeyManager] Failed to register hotkey \(id): \(status)")
+            return true
         }
+        print("[HotkeyManager] Failed to register hotkey \(id): \(status)")
+        return false
     }
 
     // MARK: - Handle hot key press

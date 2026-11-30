@@ -87,6 +87,10 @@ struct AppSettings: Codable {
     /// Dictations are quick things: kept this many days, then deleted.
     var dictationRetentionDays: Int = 10
 
+    /// Global shortcuts recorded in Settings › Shortcuts, by ShortcutAction
+    /// raw value; a null value is a shortcut turned off. Absent = default.
+    var shortcuts: [String: KeyCombo?] = [:]
+
     init() {}
 
     // Hand-rolled, decodeIfPresent for EVERY field — the same forward-compat
@@ -109,6 +113,7 @@ struct AppSettings: Codable {
         dictationEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .dictationEnabled)) ?? defaults.dictationEnabled
         dictationKey = (try? c.decodeIfPresent(DictationKey.self, forKey: .dictationKey)) ?? defaults.dictationKey
         dictationRetentionDays = (try? c.decodeIfPresent(Int.self, forKey: .dictationRetentionDays)) ?? defaults.dictationRetentionDays
+        shortcuts = (try? c.decodeIfPresent([String: KeyCombo?].self, forKey: .shortcuts)) ?? defaults.shortcuts
         // A vault inside the pre-Otto data folder moved with it (AppBuild).
         let savedVaultDirectory = ((try? c.decodeIfPresent(URL.self, forKey: .vaultDirectory)) ?? nil)
             .map(AppBuild.relocatedFromLegacySupport)

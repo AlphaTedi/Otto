@@ -18,13 +18,8 @@ struct DictationSettingsSection: View {
             }
             SettingRow(title: L10n.t("dictation.key"),
                        subtitle: app.settings.dictationKey == .fn && globeTaken ? L10n.t("dictation.fnHint") : nil) {
-                Picker(L10n.t("dictation.key"), selection: Binding(
-                    get: { app.settings.dictationKey },
-                    set: { value in app.updateSettings { $0.dictationKey = value } })) {
-                    ForEach(DictationKey.allCases) { key in Text(key.title).tag(key) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                // Any one key, recorded (Settings › Shortcuts has it too).
+                ShortcutRecorder(.dictation)
             }
             if app.settings.dictationKey == .fn && globeTaken {
                 HStack {

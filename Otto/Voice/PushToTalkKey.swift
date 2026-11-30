@@ -19,44 +19,69 @@ import CoreGraphics
 // the default, as in Wispr Flow; macOS may also bind 🌐 to emoji or
 // dictation, which Settings › Dictation explains.
 
-/// Which key push-to-talk listens to.
-enum DictationKey: String, Codable, CaseIterable, Identifiable, Sendable {
-    case fn, rightOption, rightControl
+/// Which key push-to-talk listens to: ONE key, held. fn by default; any
+/// modifier (left or right, by its own keycode) or an F-key can be recorded
+/// in Settings (ShortcutRecorder, Marcello 2026-11-30). Stored as its
+/// keycode; the three named choices it used to be ("fn", "rightOption",
+/// "rightControl") still decode.
+struct DictationKey: Codable, Hashable, Sendable, CustomStringConvertible {
+    let keyCode: Int64
 
-    var id: String { rawValue }
+    static let fn = DictationKey(keyCode: 63)
+    static let rightOption = DictationKey(keyCode: 61)
+    static let rightControl = DictationKey(keyCode: 62)
 
+    /// The modifier keys, by keycode, and the flag each sets.
+    private static let modifierFlags: [Int64: CGEventFlags] = [
+        63: .maskSecondaryFn,
+        54: .maskCommand, 55: .maskCommand, 56: .maskShift, 60: .maskShift,
+        58: .maskAlternate, 61: .maskAlternate, 59: .maskControl, 62: .maskControl,
+    ]
+
+    var isModifier: Bool { Self.modifierFlags[keyCode] != nil }
+    var isFn: Bool { keyCode == 63 }
+    /// A key that can be held for dictation: a modifier or an F-key — never
+    /// a key that types, which would stop typing.
+    var isUsable: Bool { isModifier || KeyNames.functionKeys.contains(Int(keyCode)) }
+
+    /// The flag it sets, for a modifier.
+    var flag: CGEventFlags { Self.modifierFlags[keyCode] ?? [] }
+
+    /// Which side, for the modifiers that come in pairs.
+    private var side: String? {
+        switch keyCode {
+        case 54, 60, 61, 62: return L10n.t("key.right")
+        case 55, 56, 58, 59: return L10n.t("key.left")
+        default: return nil
+        }
+    }
+
+    /// The glyph shown on keycaps and in copy: "fn", "⌥", "F5".
+    var glyph: String { KeyNames.name(for: Int(keyCode)) }
+
+    /// The name in a list: "Fn / 🌐", "Right ⌥".
     var title: String {
-        switch self {
-        case .fn: return "Fn / \u{1F310}"
-        case .rightOption: return L10n.t("dictation.key.rightOption")
-        case .rightControl: return L10n.t("dictation.key.rightControl")
+        if isFn { return "Fn / \u{1F310}" }
+        return side.map { "\($0) \(glyph)" } ?? glyph
+    }
+
+    var description: String { title }
+
+    init(keyCode: Int64) { self.keyCode = keyCode }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let code = try? container.decode(Int64.self) { keyCode = code; return }
+        switch try container.decode(String.self) {
+        case "rightOption": self = .rightOption
+        case "rightControl": self = .rightControl
+        default: self = .fn
         }
     }
 
-    /// The glyph shown on keycaps and in copy.
-    var glyph: String {
-        switch self {
-        case .fn: return "fn"
-        case .rightOption: return "\u{2325}"
-        case .rightControl: return "\u{2303}"
-        }
-    }
-
-    /// The device-specific keycode of the modifier, for the right-hand keys.
-    var keyCode: Int64? {
-        switch self {
-        case .fn: return nil
-        case .rightOption: return 61
-        case .rightControl: return 62
-        }
-    }
-
-    var flag: CGEventFlags {
-        switch self {
-        case .fn: return .maskSecondaryFn
-        case .rightOption: return .maskAlternate
-        case .rightControl: return .maskControl
-        }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(keyCode)
     }
 }
 
@@ -74,6 +99,11 @@ final class PushToTalkKey {
     var onLockedTap: () -> Void = {}
     /// Set by PushToTalkDictation while a locked recording runs.
     var isLocked = false
+    /// Settings is recording a shortcut (ShortcutRecorder): no dictation,
+    /// and no key swallowed — the recorder must see fn too.
+    var isPaused = false {
+        didSet { if isPaused { reset() } }
+    }
 
     /// How long the key must be held alone before it counts.
     private let holdDelay: TimeInterval = 0.25
@@ -144,7 +174,7 @@ final class PushToTalkKey {
             VoiceTranscriber.log.error("push-to-talk: event tap refused despite Input Monitoring")
             return
         }
-        VoiceTranscriber.log.info("push-to-talk: listening for \(key.rawValue, privacy: .public), intercepting \(active != nil, privacy: .public)")
+        VoiceTranscriber.log.info("push-to-talk: listening for \(key.title, privacy: .public), intercepting \(active != nil, privacy: .public)")
         isIntercepting = active != nil
         self.tap = tap
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
@@ -189,9 +219,10 @@ final class PushToTalkKey {
             return Unmanaged.passUnretained(event)
         }
         #endif
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let swallow = MainActor.assumeIsolated { () -> Bool in
             let key = PushToTalkKey.shared
-            key.handle(type: type, keyCode: keyCode, flags: flags)
+            key.handle(type: type, keyCode: keyCode, flags: flags, isRepeat: isRepeat)
             return key.shouldSwallow(type: type, keyCode: keyCode, flags: flags)
         }
         return swallow ? nil : Unmanaged.passUnretained(event)
@@ -201,17 +232,20 @@ final class PushToTalkKey {
     /// owns Fn and can intercept. Fn+← and the like are untouched: those are
     /// key events carrying the flag, not flag changes.
     private func shouldSwallow(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
-        // The 🌐 key event macOS adds on release: what starts its dictation,
-        // emoji or input switch.
+        if isPaused { return false }
         if type == .keyDown || type == .keyUp {
-            return keyCode == Self.globeKeyCode && isIntercepting && key == .fn
+            // An F-key held for dictation: it must not also do its own thing.
+            if !key.isModifier, keyCode == key.keyCode { return isIntercepting }
+            // The 🌐 key event macOS adds on release: what starts its
+            // dictation, emoji or input switch.
+            return keyCode == Self.globeKeyCode && isIntercepting && key.isFn
         }
         guard type == .flagsChanged else { return false }
         let fnDown = flags.contains(.maskSecondaryFn)
         defer { fnWasDown = fnDown }
         guard fnDown != fnWasDown else { return false }
         fnEvents += 1
-        return isIntercepting && key == .fn
+        return isIntercepting && key.isFn
     }
 
     #if DEBUG || OTTO_LAB
@@ -225,7 +259,7 @@ final class PushToTalkKey {
     /// Feeds a double tap of the current key through the same logic.
     func simulateDoubleTap() {
         let flag = key.flag
-        let code: Int64 = key.keyCode ?? 63
+        let code: Int64 = key.keyCode
         let steps: [(TimeInterval, Bool)] = [(0, true), (0.09, false), (0.25, true), (0.34, false)]
         for (at, down) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) {
@@ -237,7 +271,18 @@ final class PushToTalkKey {
     func note(_ line: String) {}
     #endif
 
-    private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) {
+    private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool = false) {
+        // Settings is recording a shortcut: every key is the recorder's.
+        if isPaused { return }
+        // An F-key held for dictation: its own key-down and key-up are the
+        // press and release; a repeat while held means nothing.
+        if !key.isModifier, keyCode == key.keyCode, type == .keyDown || type == .keyUp {
+            if type == .keyDown, isRepeat { return }
+            let chord: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
+            if type == .keyDown, !isDown, !flags.intersection(chord).isEmpty { return }
+            keyChanged(down: type == .keyDown)
+            return
+        }
         note("type=\(type.rawValue) code=\(keyCode) fn=\(flags.contains(.maskSecondaryFn)) "
              + "flags=\(String(flags.rawValue, radix: 16)) down=\(isDown) active=\(isActive) locked=\(isLocked) "
              + "pending=\(pending != nil) lastTap=\(lastTap.map { String(format: "%.3f", Date().timeIntervalSince($0)) } ?? "-")")
@@ -255,46 +300,54 @@ final class PushToTalkKey {
             if isActive || isLocked { onOtherKey(keyCode) }
             else if isDown { pending?.cancel(); pending = nil }   // a chord, not push-to-talk
         case .flagsChanged:
-            // Fn has no keycode of its own worth trusting; the right-hand
-            // modifiers do, so the left ones never trigger.
-            if let code = key.keyCode, keyCode != code, !isDown { return }
+            guard key.isModifier else { return }
+            // Fn has no keycode of its own worth trusting; the other
+            // modifiers do, so the other side's key never triggers.
+            if !key.isFn, keyCode != key.keyCode, !isDown { return }
             let down = flags.contains(key.flag)
-            if down, !isDown {
-                isDown = true
-                if isLocked {
-                    swallowRelease = true
-                    onLockedTap()
-                    return
-                }
-                if let last = lastTap, Date().timeIntervalSince(last) < doubleTapWindow {
-                    lastTap = nil
-                    swallowRelease = true
-                    onDoubleTap()
-                    return
-                }
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self, self.isDown, !self.isActive else { return }
-                    self.isActive = true
-                    self.onPress()
-                }
-                pending = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay, execute: work)
-            } else if !down, isDown {
-                isDown = false
-                if swallowRelease { swallowRelease = false; return }
-                // Released before the hold counted, with no chord: a tap.
-                let wasTap = !isActive && pending != nil
-                pending?.cancel()
-                pending = nil
-                if isActive { isActive = false; onRelease() }
-                else if wasTap { lastTap = Date() }
-            } else if down, isDown, !isActive {
+            if down, isDown, !isActive {
                 // Another modifier joined the held key: a chord.
                 let others: CGEventFlags = [.maskShift, .maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn]
                 if !flags.intersection(others.subtracting(key.flag)).isEmpty { pending?.cancel(); pending = nil }
+                return
             }
+            keyChanged(down: down)
         default:
             break
+        }
+    }
+
+    /// The held key went down or up — a modifier's flag or an F-key.
+    private func keyChanged(down: Bool) {
+        if down, !isDown {
+            isDown = true
+            if isLocked {
+                swallowRelease = true
+                onLockedTap()
+                return
+            }
+            if let last = lastTap, Date().timeIntervalSince(last) < doubleTapWindow {
+                lastTap = nil
+                swallowRelease = true
+                onDoubleTap()
+                return
+            }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.isDown, !self.isActive else { return }
+                self.isActive = true
+                self.onPress()
+            }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay, execute: work)
+        } else if !down, isDown {
+            isDown = false
+            if swallowRelease { swallowRelease = false; return }
+            // Released before the hold counted, with no chord: a tap.
+            let wasTap = !isActive && pending != nil
+            pending?.cancel()
+            pending = nil
+            if isActive { isActive = false; onRelease() }
+            else if wasTap { lastTap = Date() }
         }
     }
 }
