@@ -35,9 +35,17 @@ final class NotchStretch: ObservableObject {
     private var settleReset: Task<Void, Never>?
 
     /// How far it can go: down to just above the Dock (the height the notch
-    /// window is sized for, AppState.maxExtraHeight).
+    /// window is sized for, AppState.maxExtraHeight) — less the meeting card
+    /// hanging under it, which must stay on screen too.
     var range: CGFloat {
-        max(0, AppState.maxPanelTotal - NotchContainerMetrics.panelHeight)
+        max(0, AppState.maxPanelTotal - NotchContainerMetrics.panelHeight
+               - NotchController.shared.hangingCardHeight)
+    }
+
+    /// The card came (or grew) while pulled down: up to the new floor.
+    func fitRange() {
+        guard !isDragging, extra > range + 1 else { return }
+        settle(to: range, with: Motion.stretchKey)
     }
 
     var isStretched: Bool { extra > range / 2 }

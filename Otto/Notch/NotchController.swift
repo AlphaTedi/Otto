@@ -26,10 +26,20 @@ class NotchController: ObservableObject {
     private(set) var containerCardRect: NSRect?
 
     func setContainerCardFrame(_ frame: CGRect?) {
+        defer { NotchStretch.shared.fitRange() }
         guard let frame, let panel else { containerCardRect = nil; return }
         containerCardRect = NSRect(x: panel.frame.minX + frame.minX,
                                    y: panel.frame.maxY - frame.maxY,
                                    width: frame.width, height: frame.height)
+    }
+
+    /// What hangs under the silhouette — the meeting card, a locked
+    /// dictation's pill — with the 12 between them (ContainerMeetingCard):
+    /// a pulled-down notch stops this much higher, so the card stays on
+    /// screen (Marcello, 2026-11-30).
+    var hangingCardHeight: CGFloat {
+        guard let card = containerCardRect, card.height > 0 else { return 0 }
+        return card.height + 12
     }
 
     /// The container silhouette's BODY width: the shape's frame is
