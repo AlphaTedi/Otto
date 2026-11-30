@@ -264,11 +264,11 @@ private struct ContainerMeetingCard: View {
     @ObservedObject private var alerts = CalendarStore.shared
     private var showsMeeting: Bool { recorder.offer == nil && !alerts.holdsAlertCard && meeting != nil }
 
-    /// Same rule as the floating panels: at the root only, never over a page.
-    private var meeting: DetectedMeeting? {
-        guard store.panelPath.count == 1 else { return nil }
-        return calendar.activeAlert ?? calendar.upcomingToday.first
-    }
+    /// Over a page too, unlike the floating panels: this card hangs BELOW the
+    /// silhouette, so it covers nothing. Hiding it inside a note meant a
+    /// notch closed on a note reopened with no meeting (Marcello,
+    /// 2026-11-26). A snoozed meeting leaves it (CalendarStore.cardMeeting).
+    private var meeting: DetectedMeeting? { calendar.cardMeeting }
 
     var body: some View {
         // Exactly the notch's body width and corner, whatever the size preset

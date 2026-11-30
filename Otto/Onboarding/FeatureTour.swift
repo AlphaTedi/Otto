@@ -25,6 +25,13 @@ final class FeatureTour: ObservableObject {
     /// it animates out after close.
     var steps: [DSFeatureStep] { (current ?? lastShown)?.steps() ?? [] }
     private var lastShown: Tour?
+    /// The permissions step is in this showing: decided when the tour opens
+    /// (dropping it once granted would shift the pages under the person).
+    private(set) var asksPermissions = false
+    static var permissionsMissing: Bool {
+        AIExperiment.isOn
+            && !(VoicePermission.isGranted && PushToTalkKey.hasPermission && TextTarget.hasPermission)
+    }
 
     var isPresented: Bool { current != nil }
 
@@ -56,9 +63,20 @@ final class FeatureTour: ObservableObject {
     func takeOverOpenIfDue() {
         guard releaseTourDue else { return }
         AIConnectFlow.shared.reset()
+        asksPermissions = Self.permissionsMissing
         index = 0
         current = .aiPowers
         lastShown = .aiPowers
+    }
+
+    /// Right after an update (Sparkle relaunches Otto into the new version):
+    /// the notch opens on the tour by itself, a beat after launch, instead of
+    /// waiting for the first deliberate open (Marcello, 2026-11-29: "as soon
+    /// as you update, the steps of the new features come up"). Shown once —
+    /// closing it marks it seen.
+    func presentAfterUpdateIfDue() {
+        guard releaseTourDue, !OnboardingWindowController.isShowing else { return }
+        present(.aiPowers)
     }
 
     /// Marks a tour seen without showing it.
@@ -70,6 +88,7 @@ final class FeatureTour: ObservableObject {
 
     func present(_ tour: Tour) {
         AIConnectFlow.shared.reset()
+        asksPermissions = Self.permissionsMissing
         lastShown = tour
         withAnimation(Motion.contentHug) {
             index = 0
@@ -82,10 +101,20 @@ final class FeatureTour: ObservableObject {
     /// The dial kit: the AI powers tour open on its connect step.
     func labShowConnect() {
         AIConnectFlow.shared.reset()
+        asksPermissions = Self.permissionsMissing
         current = .aiPowers
         lastShown = .aiPowers
         index = steps.count - 1
         NotchController.shared.triggerExpand()
+    }
+    #endif
+
+    #if DEBUG
+    /// DebugDriver: the AI tour open on one page.
+    func debugShow(page: Int, permissions: Bool = false) {
+        present(.aiPowers)
+        if permissions { asksPermissions = true }
+        index = min(max(0, page), steps.count - 1)
     }
     #endif
 
@@ -122,6 +151,8 @@ final class FeatureTour: ObservableObject {
         onConnectStep ? AIConnectFlow.shared.primaryTitle : L10n.t("tour.start")
     }
 
+    private var onPermissionsStep: Bool { steps.indices.contains(index) && steps[index].id == "ai-permissions" }
+
     /// The last step is "Connect your AI" in the tours that end with it.
     private var onConnectStep: Bool { current?.id == Tour.aiPowers.id && index == steps.count - 1 }
 
@@ -129,6 +160,8 @@ final class FeatureTour: ObservableObject {
         switch keyCode {
         case _ where onConnectStep && AIConnectFlow.shared.handleKey(keyCode: keyCode):
             break                        // ↑ ↓ 1 2 on the pick, C / T on the install
+        case 46 where onPermissionsStep: VoicePermissionsStage.allowMicrophone()   // M
+        case 2 where onPermissionsStep: VoicePermissionsStage.allowDictation()     // D
         case 123: back()                 // ←
         case 124, 36, 76: next()         // →, ⏎
         case 53: close()                 // Esc
@@ -157,6 +190,15 @@ extension FeatureTour.Tour {
                 DSFeatureStep(id: "ai-anywhere", title: L10n.t("tour.ai.anywhere.title"), body: L10n.t("tour.ai.anywhere.body")) {
                     DictateAnywhereMedia()
                 },
+                // Before connecting: the microphone and dictation's grants,
+                // for people who update (the onboarding asks new ones).
+            ] + (FeatureTour.shared.asksPermissions ? [
+                DSFeatureStep(id: "ai-permissions", title: L10n.t("tour.ai.hear.title"),
+                              body: String(format: L10n.t("tour.ai.hear.body"),
+                                           AppState.shared.settings.dictationKey.glyph)) {
+                    VoicePermissionsStage()
+                },
+            ] : []) + [
                 // Last: the plan that powers the rest (Marcello, 2026-11-21) —
                 // pick one, connect it, done (AIConnectFlow, 2026-11-29). Esc
                 // leaves it for Settings › AI.

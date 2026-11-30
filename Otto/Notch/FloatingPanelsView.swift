@@ -329,7 +329,8 @@ struct PanelMeetingBlock: View {
                 .panelBlock(radius: PanelMetrics.meetingRadius)
                 .transition(.opacity)
         } else {
-            let list = calendar.upcomingToday
+            // A snoozed meeting leaves the card (CalendarStore.cardMeeting).
+            let list = calendar.cardMeeting.map { [$0] } ?? []
             content(for: list)
         }
     }
@@ -473,7 +474,7 @@ struct FloatingPanelsView: View {
     /// surface (top-navigation spec, "Meeting e notes").
     private var showsMeetingCard: Bool {
         MeetingRecorder.shared.offer != nil
-            || (store.panelPath.count == 1 && !calendar.upcomingToday.isEmpty)
+            || (store.panelPath.count == 1 && calendar.cardMeeting != nil)
     }
 
     /// The to-do panel is centred in the screen's usable area rather than

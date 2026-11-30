@@ -112,7 +112,11 @@ final class PushToTalkKey {
     /// Starts listening for `key`, if the permission is there. Idempotent.
     func start(key: DictationKey) {
         self.key = key
-        guard tap == nil, Self.hasPermission else { return }
+        guard tap == nil else { return }
+        guard Self.hasPermission else {
+            VoiceTranscriber.log.info("push-to-talk: no Input Monitoring yet")
+            return
+        }
         let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
                               | (1 << CGEventType.keyUp.rawValue))
         // macOS keeps 🌐 for itself too (double press = Apple's dictation)
@@ -127,7 +131,14 @@ final class PushToTalkKey {
         let created = active ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
                                                   options: .listenOnly, eventsOfInterest: mask,
                                                   callback: Self.callback, userInfo: nil)
-        guard let tap = created else { return }
+        guard let tap = created else {
+            // Input Monitoring reads as granted but macOS refuses the tap: a
+            // stale grant (an older build of Otto) — remove Otto from the
+            // list and add it again.
+            VoiceTranscriber.log.error("push-to-talk: event tap refused despite Input Monitoring")
+            return
+        }
+        VoiceTranscriber.log.info("push-to-talk: listening for \(key.rawValue, privacy: .public), intercepting \(active != nil, privacy: .public)")
         isIntercepting = active != nil
         self.tap = tap
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)

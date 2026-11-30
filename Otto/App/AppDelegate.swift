@@ -57,6 +57,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // asked for here.
         NSApp.setActivationPolicy(AppState.shared.settings.showInDock ? .regular : .accessory)
 
+        // Sparkle starts NOW, not when something first reads UpdateController:
+        // that was Settings › About, so the scheduled check (and with it the
+        // notch's update banner) only ever ran after someone opened About —
+        // where Sparkle's own window answered instead (Marcello, 2026-11-29).
+        _ = UpdateController.shared
+
         // Initialize defaults
         if UserDefaults.standard.object(forKey: "hapticFeedback") == nil {
             UserDefaults.standard.set(true, forKey: "hapticFeedback")
@@ -89,6 +95,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // AI powers: notice calls to offer the notetaker (it idles while the
         // experiment is off).
         CallDetector.shared.start()
+        // The release's "what's new", on its own once the notch is set up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            FeatureTour.shared.presentAfterUpdateIfDue()
+        }
         // Dictation anywhere: the held key (needs Input Monitoring).
         PushToTalkDictation.shared.configure()
         #if DEBUG || OTTO_LAB

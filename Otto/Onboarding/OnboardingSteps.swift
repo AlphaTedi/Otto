@@ -286,6 +286,9 @@ struct PermissionsStepContent: View {
                     // Dictate anywhere (AI powers only): the held key and the
                     // paste need Input Monitoring and Accessibility.
                     if AIExperiment.isOn {
+                        // Asked here, not mid-sentence the first time
+                        // someone talks (Marcello, 2026-11-30).
+                        MicrophonePermissionRow()
                         DictationPermissionRow()
                     }
                     loginRow(p)
@@ -318,9 +321,10 @@ struct PermissionsStepContent: View {
     }
 
     private func loginRow(_ p: OBPalette) -> some View {
+        // The last row: no line under it.
         OBPermissionRow(icon: .power, tint: p.pink,
                         title: L10n.t("ob.perm.login"),
-                        caption: L10n.t("ob.perm.login.caption")) {
+                        caption: L10n.t("ob.perm.login.caption"), showsDivider: false) {
             OBSwitch(isOn: permissions.loginEnabled) {
                 permissions.setLogin(!permissions.loginEnabled)
             }
@@ -332,6 +336,8 @@ struct PermissionsStepContent: View {
 
 struct PermissionsPanel: View {
     @ObservedObject var permissions: PermissionsModel
+    /// Read again when Otto comes back from macOS's prompt or Settings.
+    @State private var micGranted = VoicePermission.isGranted
 
     @ObservedObject var model: OnboardingModel
 
@@ -357,16 +363,25 @@ struct PermissionsPanel: View {
                     .shadow(color: Color(obHex: 0x2F4FD8, alpha: 0.45), radius: 25, y: 20)
                 // ON the rings, centred on their strokes (they were placed
                 // by the design's pixel offsets and floated off them).
+                // One chip per row, spread round the outer ring.
                 PermissionChip(icon: .calendar, tint: p.amber, granted: permissions.calendar == .granted)
-                    .position(Self.onRing(radius: 150, degrees: -90))
+                    .position(Self.onRing(radius: 150, degrees: AIExperiment.isOn ? -135 : -90))
                 PermissionChip(icon: .power, tint: p.pink, granted: permissions.loginEnabled)
-                    .position(Self.onRing(radius: 150, degrees: 155))
-                // Dictate anywhere, where its row is shown.
+                    .position(Self.onRing(radius: 150, degrees: AIExperiment.isOn ? 135 : 155))
+                // The microphone and dictate anywhere, where their rows are shown.
                 if AIExperiment.isOn {
+                    PermissionChip(icon: .mic, tint: p.amber, granted: micGranted)
+                        .position(Self.onRing(radius: 150, degrees: -45))
                     PermissionChip(icon: .bolt, tint: p.violet,
                                    granted: PushToTalkKey.hasPermission && TextTarget.hasPermission)
-                        .position(Self.onRing(radius: 150, degrees: 25))
+                        .position(Self.onRing(radius: 150, degrees: 45))
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                micGranted = VoicePermission.isGranted
+            }
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                micGranted = VoicePermission.isGranted
             }
             .frame(width: OBMetric.panelSize.width, height: OBMetric.panelSize.height)
             .accessibilityHidden(true)
@@ -440,6 +455,39 @@ struct DonePanel: View {
     }
 }
 
+/// Onboarding's row for the microphone (and speech recognition with it):
+/// talking to Otto, dictation, meeting notes. M grants it.
+struct MicrophonePermissionRow: View {
+    @State private var granted = VoicePermission.isGranted
+
+    var body: some View {
+        withPalette { p in
+            OBPermissionRow(icon: .mic, tint: p.amber,
+                            title: L10n.t("ob.perm.mic"),
+                            caption: L10n.t("ob.perm.mic.caption")) {
+                if granted {
+                    OBGrantedPill().transition(.opacity)
+                } else {
+                    OttoButton(title: L10n.t(VoicePermission.isDenied ? "ob.perm.openSettings" : "ob.perm.grant"),
+                               key: .text("M"), size: .small, shortcutDescription: "M") {
+                        Self.grant { granted = $0 }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: granted)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            granted = VoicePermission.isGranted
+        }
+    }
+
+    /// Also the M key (OnboardingWindowController).
+    static func grant(_ done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        Task { @MainActor in done(await VoicePermission.request()) }
+    }
+}
+
 /// Onboarding's row for dictation anywhere: one Grant for the two
 /// permissions it needs (PushToTalkKey, TextTarget).
 private struct DictationPermissionRow: View {
@@ -449,7 +497,7 @@ private struct DictationPermissionRow: View {
         withPalette { p in
             OBPermissionRow(icon: .bolt, tint: p.amber,
                             title: L10n.t("dictation.enable"),
-                            caption: L10n.t("ob.perm.dictate.caption")) {
+                            caption: VoicePermission.holdKeyCaption) {
                 if granted {
                     OBGrantedPill().transition(.opacity)
                 } else {

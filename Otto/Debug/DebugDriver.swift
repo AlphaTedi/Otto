@@ -68,6 +68,12 @@ enum DebugDriver {
             }
         case "expand":
             NotchController.shared.triggerExpand()
+        case "update-featured":
+            // The AI release banner, as a downloaded update offers it.
+            UpdateController.shared.stage(.available(version: "9.9.9"),
+                                          featured: .init(title: "New AI features with Otto",
+                                                          subtitle: "Talk to it, dictate anywhere, meeting notes and more",
+                                                          video: nil))
         case "collapse":
             NotchController.shared.triggerCollapse()
         case "complete-first":
@@ -284,6 +290,16 @@ enum DebugDriver {
                     window.orderOut(nil)
                     appendState("empty-snap done")
                 }
+            } else if command.hasPrefix("notch-window-snap-pid ") {
+                // notch-window-snap-pid <pid> <file> — the live notch window as
+                // drawn (no glass), plus the alert-only flag. Writes nothing.
+                let parts = command.split(separator: " ", maxSplits: 2)
+                guard parts.count == 3, Int32(parts[1]) == ProcessInfo.processInfo.processIdentifier,
+                      let view = NotchController.shared.panelForDebug?.contentView,
+                      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: String(parts[2])))
+                appendState("notch-window-snap done state=\(NotchController.shared.state)")
             } else if command.hasPrefix("presence-snap-pid ") {
                 // presence-snap-pid <pid> <dir> — the collapsed notch's meeting
                 // indicator for each platform, and the card icons. Writes nothing.
@@ -416,6 +432,11 @@ enum DebugDriver {
                 let parts = command.split(separator: " ", maxSplits: 2)
                 guard parts.count == 3, Int32(parts[1]) == ProcessInfo.processInfo.processIdentifier else { return }
                 handle("onboarding-snap " + String(parts[2]))
+            } else if command.hasPrefix("tour-page ") {
+                // tour-page <n>: the AI tour open on page n.
+                // tour-page <n> perm: with the permissions step forced in.
+                let args = command.dropFirst(10).split(separator: " ")
+                FeatureTour.shared.debugShow(page: Int(args.first ?? "0") ?? 0, permissions: args.contains("perm"))
             } else if command.hasPrefix("onboarding-snap ") {
                 // onboarding-snap <dir> [step,step…] — PNGs of the real window.
                 let parts = command.dropFirst(16).split(separator: " ")
@@ -460,7 +481,10 @@ enum DebugDriver {
                             + "leads=\(cal.ambientLeadMinutes)m/\(cal.alertLeadMinutes)m "
                             + "notch=\(NotchController.shared.state) "
                             + "joinHotKey=\(HotkeyManager.shared.joinHotKeyActive) status=\(HotkeyManager.shared.joinHotKeyStatus) "
-                            + "panelKey=\(NSApp.keyWindow is NotchPanel)")
+                            + "panelKey=\(NSApp.keyWindow is NotchPanel) "
+                            + "card=\(cal.cardMeeting?.title ?? "nil") "
+                            + "presence=\(NotchPresence.shared.state.debugDescription) "
+                            + "panelPath=\(TodoStore.shared.panelPath.count) mode=\(TodoStore.shared.panelMode) note=\(NotesStore.shared.openNoteID != nil)")
             } else if command == "cal-debug" {
                 let cal = CalendarStore.shared
                 appendState("cal-debug connected=\(cal.isConnected)")
@@ -1568,6 +1592,8 @@ enum DebugDriver {
                             }.joined(separator: " ") + "]")
             } else if command == "cal-release" {
                 CalendarStore.shared.debugReleaseInjectedMeetings()
+            } else if command == "cal-snooze-card" {
+                if let m = CalendarStore.shared.cardMeeting { CalendarStore.shared.snooze(m) }
             } else if command == "cal-snooze" {
                 CalendarStore.shared.snooze()
             } else if command == "cal-dismiss" {
@@ -1769,7 +1795,7 @@ enum DebugDriver {
         panelColumnHeight=\(app.panelColumnHeight) \
         notchExtraHeight=\(app.notchExtraHeight) \
         chromeDraftBlock=\(PanelChrome.shared.draftBlock) \
-        chromeTabRow=\(PanelChrome.shared.tabRow)
+        chromeTabRow=\(PanelChrome.shared.tabRow) updateBanner=\(PanelChrome.shared.updateBanner) showsBanner=\(UpdateController.shared.showsBanner)
         """)
     }
 

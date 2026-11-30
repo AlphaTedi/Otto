@@ -1,5 +1,6 @@
 import SwiftUI
 import Sparkle
+import os
 
 // MARK: - UpdateController — in-app updates (Sparkle)
 //
@@ -47,6 +48,19 @@ final class UpdateController: ObservableObject {
         /// A short looping clip; nil plays the built-in AI scene.
         var video: URL? = nil
     }
+
+    /// The feed says which release is featured: `<otto:featuredTitle>` and
+    /// `<otto:featuredSubtitle>` (and optionally `<otto:featuredVideo>`) in its
+    /// appcast item, written by Scripts/release.sh from release-notes/<tag>.md.
+    /// Read by the INSTALLED copy — so a release can only be featured to
+    /// copies new enough to read this (1.77.1 on).
+    nonisolated static func featured(in item: SUAppcastItem) -> Featured? {
+        let properties = item.propertiesDictionary
+        guard let title = properties["otto:featuredTitle"] as? String, !title.isEmpty else { return nil }
+        let subtitle = properties["otto:featuredSubtitle"] as? String ?? ""
+        let video = (properties["otto:featuredVideo"] as? String).flatMap(URL.init(string:))
+        return Featured(title: title, subtitle: subtitle, video: video)
+    }
     @Published var featured: Featured?
     /// "Not now" on the banner: hidden until the next version.
     @Published private(set) var dismissedVersion: String?
@@ -59,6 +73,10 @@ final class UpdateController: ObservableObject {
 
     private let controller: SPUStandardUpdaterController
     private let bridge = UpdateBridge()
+    /// Sparkle's "install the downloaded update now" — set once a release has
+    /// downloaded in the background. The banner's Update calls it, so the
+    /// install never goes through Sparkle's own window.
+    fileprivate var installNow: (() -> Void)?
     private var observation: NSKeyValueObservation?
 
     private init() {
@@ -73,6 +91,12 @@ final class UpdateController: ObservableObject {
             updaterDelegate: bridge,
             userDriverDelegate: bridge
         )
+        // Releases download quietly in the background; the notch's banner
+        // offers them once they are ready to install (installUpdate). Without
+        // this, Update could only hand over to Sparkle's window.
+        if AppBuild.updatesEnabled {
+            controller.updater.automaticallyDownloadsUpdates = true
+        }
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) {
             [weak self] updater, _ in
             Task { @MainActor in self?.canCheck = updater.canCheckForUpdates }
@@ -92,6 +116,8 @@ final class UpdateController: ObservableObject {
     /// (Marcello, 2026-11-15).
     func move(to next: Phase) {
         guard next != phase else { return }
+        Logger(subsystem: "com.notchsnap.app", category: "updates")
+            .notice("banner: \(String(describing: next), privacy: .public)")
         withAnimation(Motion.contentHug) { phase = next }
     }
 
@@ -102,6 +128,13 @@ final class UpdateController: ObservableObject {
             #if DEBUG || OTTO_LAB
             simulateInstall()
             #endif
+            return
+        }
+        // Downloaded already: install and relaunch, no window.
+        if let installNow {
+            self.installNow = nil
+            move(to: .installing)
+            installNow()
             return
         }
         move(to: .downloading(progress: nil))
@@ -179,17 +212,55 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         Task { @MainActor in
+            // With automatic downloads the offer waits for the download
+            // (willInstallUpdateOnQuit), so Update can install at once.
+            guard !updater.automaticallyDownloadsUpdates else { return }
             // A check the banner started is already past "available".
             if case .idle = UpdateController.shared.phase {
+                UpdateController.shared.featured = UpdateController.featured(in: item)
                 UpdateController.shared.move(to: .available(version: item.displayVersionString))
             }
         }
     }
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { set(.idle) }
-    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
-        set(.downloading(progress: nil))
+
+    /// Downloaded in the background and ready: the banner offers it, and its
+    /// Update runs Sparkle's immediate install. Left alone, it installs when
+    /// Otto quits. True = Otto announces it, not Sparkle.
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        let version = item.displayVersionString
+        let featured = UpdateController.featured(in: item)
+        Logger(subsystem: "com.notchsnap.app", category: "updates")
+            .notice("update \(version, privacy: .public) downloaded, offered in the notch")
+        Task { @MainActor in
+            let updates = UpdateController.shared
+            updates.installNow = immediateInstallHandler
+            updates.featured = featured
+            switch updates.phase {
+            case .idle, .available: updates.move(to: .available(version: version))
+            default: break
+            }
+        }
+        return true
     }
-    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { set(.installing) }
+    // Download phases only follow an Update the person pressed. The quiet
+    // background download (automaticallyDownloadsUpdates) used to move the
+    // banner to "Installing — Otto will restart" on its own, and the offer
+    // with the AI animation and Update never came (1.77.2 → 1.77.3,
+    // Marcello 2026-11-30): willInstallUpdateOnQuit only offers from idle.
+    private func follow(_ phase: UpdateController.Phase) {
+        Task { @MainActor in
+            switch UpdateController.shared.phase {
+            case .downloading, .installing: UpdateController.shared.move(to: phase)
+            default: break
+            }
+        }
+    }
+    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
+        follow(.downloading(progress: nil))
+    }
+    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { follow(.installing) }
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { set(.installing) }
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         Task { @MainActor in

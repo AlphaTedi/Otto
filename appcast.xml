@@ -1,14 +1,16 @@
 <?xml version="1.0" standalone="yes"?>
-<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+<rss xmlns:otto="https://github.com/AlphaTedi/Otto/xml-namespaces/release" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Otto</title>
         <item>
-            <title>1.75.7</title>
-            <pubDate>Tue, 03 Nov 2026 21:18:43 +0100</pubDate>
-            <sparkle:version>417</sparkle:version>
-            <sparkle:shortVersionString>1.75.7</sparkle:shortVersionString>
+            <title>1.77.4</title>
+            <pubDate>Mon, 30 Nov 2026 19:42:44 +0100</pubDate>
+            <sparkle:version>540</sparkle:version>
+            <sparkle:shortVersionString>1.77.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/AlphaTedi/Otto/releases/download/v1.75.7/Otto.zip" length="13468789" type="application/octet-stream" sparkle:edSignature="OW44hMOBi5GgHkMhlKgT1AzsMbGftkGMzxNqcEhKk9Yk7BpfE7JFbhXOENURKcSUoP7Pnu+VomuphYeYMBkuDQ=="/>
+            <enclosure url="https://github.com/AlphaTedi/Otto/releases/download/v1.77.4/Otto.zip" length="15615454" type="application/octet-stream" sparkle:edSignature="RXQC70uC5tYv9S+sVruL/XLfF9rGAFvae1D1zRZgWIe13ZecyUNW6Xw1L6jjnVhGVW3WDuePnxPNaImzV2nDBQ=="/>
+            <otto:featuredTitle>New AI features with Otto</otto:featuredTitle>
+            <otto:featuredSubtitle>Talk to it, dictate anywhere, meeting notes and more</otto:featuredSubtitle>
         </item>
     </channel>
 </rss>

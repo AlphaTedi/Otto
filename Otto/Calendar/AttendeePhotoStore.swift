@@ -64,10 +64,16 @@ final class AttendeePhotoStore: ObservableObject {
         guard status == .notDetermined, !authorizationAsked else { return false }
         authorizationAsked = true
         return await withCheckedContinuation { continuation in
-            store.requestAccess(for: .contacts) { granted, _ in
-                continuation.resume(returning: granted)
-            }
+            Self.askContacts(store) { continuation.resume(returning: $0) }
         }
+    }
+
+    /// Contacts answers on a background queue; a closure written in this
+    /// @MainActor class would trap there under Swift 6 (see VoiceTranscriber).
+    nonisolated private static func askContacts(
+        _ store: CNContactStore, _ done: @escaping @Sendable (Bool) -> Void
+    ) {
+        store.requestAccess(for: .contacts) { granted, _ in done(granted) }
     }
 
     nonisolated private static func lookup(

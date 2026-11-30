@@ -156,6 +156,14 @@ struct SectionHeightKey: PreferenceKey {
     /// The section row with both its rules and paddings.
     @Published var tabRow: CGFloat = PanelMetrics.tabsDividerPaddingV
         + PanelMetrics.tabsTopPadding + 31 + PanelMetrics.tabsBottomPadding
+    /// The update banner over the floating panel's sections, with its gap;
+    /// 0 when there is none. The list adds it to the footer it scrolls under.
+    @Published var updateBanner: CGFloat = 0
+}
+
+struct UpdateBannerHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// The draft field's real width, so its height is measured against the box it

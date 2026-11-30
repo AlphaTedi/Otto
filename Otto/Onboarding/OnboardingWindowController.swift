@@ -359,6 +359,8 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         case (.style, "2"): model.select(.floating); return true
         // G grants the first row still waiting for a grant (v3 §4.5).
         case (.permissions, "g"): model.permissions.grantCalendar(); return true
+        case (.permissions, "m") where AIExperiment.isOn:
+            MicrophonePermissionRow.grant(); return true
         case (.permissions, "l"): model.permissions.setLogin(!model.permissions.loginEnabled); return true
         case (.permissions, "d") where AIExperiment.isOn:
             if !PushToTalkKey.hasPermission { PushToTalkKey.requestPermission() }

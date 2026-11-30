@@ -261,7 +261,7 @@ struct TodoBrowsingView: View {
             // before they exceed the panel's full budget, as in Work with nine
             // items. Start the material and add scroll travel at that point.
             let overlapsFooter = !isContainerLayout &&
-                natural > budget - PanelMetrics.floatingFooterBlurDepth
+                natural > budget - PanelMetrics.floatingFooterBlurDepth - chrome.updateBanner
             let hasBelow = natural > viewport + max(scrollOffset, 0) + 2
             // Indicators ON. They were hidden, so a capped region gave the eye
             // nothing at all to say "there is more" — rows below the fold and
@@ -285,7 +285,7 @@ struct TodoBrowsingView: View {
                     // footer (95) its header still sat 24pt inside the blur,
                     // squeezed against the bar (Marcello, 2026-09-30).
                     if overlapsFooter {
-                        Color.clear.frame(height: PanelMetrics.floatingFooterBlurDepth + 16)
+                        Color.clear.frame(height: PanelMetrics.floatingFooterBlurDepth + chrome.updateBanner + 16)
                     }
                     // Anchor for the "more below" pill to jump to.
                     Color.clear.frame(height: 1).id(Self.bottomAnchor)
@@ -300,7 +300,7 @@ struct TodoBrowsingView: View {
                     guard let focused else { return }
                     revealRowIfNeeded(focused,
                                       viewport: viewport,
-                                      footer: isContainerLayout ? 0 : PanelMetrics.floatingFooterDepth,
+                                      footer: isContainerLayout ? 0 : PanelMetrics.floatingFooterDepth + chrome.updateBanner,
                                       proxy: proxy)
                 }
                 // Expanding changes the row's height after the click. Wait for
@@ -312,7 +312,7 @@ struct TodoBrowsingView: View {
                         guard store.expandedItemID == expanded else { return }
                         revealRowIfNeeded(expanded,
                                           viewport: viewport,
-                                          footer: isContainerLayout ? 0 : PanelMetrics.floatingFooterDepth,
+                                          footer: isContainerLayout ? 0 : PanelMetrics.floatingFooterDepth + chrome.updateBanner,
                                           proxy: proxy)
                     }
                 }

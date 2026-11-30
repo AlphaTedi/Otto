@@ -456,6 +456,8 @@ struct OBPermissionRow<Trailing: View>: View {
     let title: String
     let caption: String
     var highlighted = false
+    /// The line under the row; the last row of a list goes without.
+    var showsDivider = true
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -484,7 +486,7 @@ struct OBPermissionRow<Trailing: View>: View {
                         .fill(highlighted ? p.ink(0.035) : .clear)
                 )
                 .padding(.horizontal, highlighted ? -8 : 0)
-                Rectangle().fill(p.divider).frame(height: 1)
+                if showsDivider { Rectangle().fill(p.divider).frame(height: 1) }
             }
             .accessibilityElement(children: .contain)
         }

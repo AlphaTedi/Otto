@@ -51,7 +51,7 @@
 	<key>SUPublicEDKey</key>
 	<string>kcZvheYIHq5NOS3hoB4As0+TCzkyBxNRXn+BSRFJnA8=</string>
 	<key>SUScheduledCheckInterval</key>
-	<integer>86400</integer>
+	<integer>3600</integer>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
