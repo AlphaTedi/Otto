@@ -68,6 +68,12 @@ enum DebugDriver {
             }
         case "expand":
             NotchController.shared.triggerExpand()
+        case "update-featured":
+            // The AI release banner, as a downloaded update offers it.
+            UpdateController.shared.stage(.available(version: "9.9.9"),
+                                          featured: .init(title: "New AI features with Otto",
+                                                          subtitle: "Talk to it, dictate anywhere, meeting notes and more",
+                                                          video: nil))
         case "collapse":
             NotchController.shared.triggerCollapse()
         case "complete-first":
