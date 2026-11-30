@@ -466,17 +466,8 @@ struct FloatingPanelsView: View {
     @ObservedObject private var store = TodoStore.shared
     @ObservedObject private var calendar = CalendarStore.shared
     @ObservedObject private var notes = NotesStore.shared
-    @ObservedObject private var updates = UpdateController.shared
     @EnvironmentObject private var appState: AppState
     @State private var meetingHeight: CGFloat = 0
-    @State private var updateHeight: CGFloat = 0
-
-    /// A new version, above the to-do panel. It lived only in the notch
-    /// container, so on the floating panels (the default) nobody ever saw an
-    /// update (Marcello, 2026-11-30, on 1.77.2).
-    private var showsUpdate: Bool {
-        updates.showsBanner && !tour.isPresented && store.panelPath.count == 1
-    }
 
     /// Inside a page (a note, Insights, a new section) the meeting card does
     /// not stay up above it as a second live panel — the page is the one
@@ -496,8 +487,7 @@ struct FloatingPanelsView: View {
         let menuBar = screen.frame.maxY - visible.maxY
         let centred = menuBar + (visible.height - PanelMetrics.todoBlockMaxHeight) / 2
         let meeting = showsMeetingCard && meetingHeight > 0 ? meetingHeight + PanelMetrics.blockGap : 0
-        let update = showsUpdate && updateHeight > 0 ? updateHeight + PanelMetrics.blockGap : 0
-        return max(PanelMetrics.notchGap, centred - meeting - update)
+        return max(PanelMetrics.notchGap, centred - meeting)
     }
 
     var body: some View {
@@ -509,17 +499,6 @@ struct FloatingPanelsView: View {
                         Color.clear.preference(key: MeetingCardHeightKey.self, value: proxy.size.height)
                     })
                     .onPreferenceChange(MeetingCardHeightKey.self) { meetingHeight = $0 }
-                    .transition(.opacity)
-            }
-
-            if showsUpdate {
-                UpdateAlertCard()
-                    .frame(width: PanelMetrics.blockWidth)
-                    .background(interactiveFrame)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: UpdateCardHeightKey.self, value: proxy.size.height)
-                    })
-                    .onPreferenceChange(UpdateCardHeightKey.self) { updateHeight = $0 }
                     .transition(.opacity)
             }
 
@@ -599,7 +578,6 @@ struct FloatingPanelsView: View {
         .glassGroup(spacing: PanelMetrics.blockGap)
         .padding(.top, topGap)
         .animation(NotchAnimation.contentHug, value: showsMeetingCard)
-        .animation(NotchAnimation.contentHug, value: showsUpdate)
         .padding(.bottom, PanelMetrics.shadowMargin)
         .padding(.horizontal, PanelMetrics.shadowMargin)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -636,11 +614,6 @@ private struct PanelInteractiveFramesKey: PreferenceKey {
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
         value.append(contentsOf: nextValue())
     }
-}
-
-private struct UpdateCardHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 private struct MeetingCardHeightKey: PreferenceKey {

@@ -29,6 +29,7 @@ struct TodoTabView: View {
     /// is a value this view will not redraw for.
     @ObservedObject private var notes = NotesStore.shared
     @ObservedObject private var dock = DockState.shared
+    @ObservedObject private var updates = UpdateController.shared
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @AppStorage(DockExperiment.key) private var containerDock = false
     @State private var footBlurVisible = false
@@ -58,6 +59,24 @@ struct TodoTabView: View {
     // rides on the fade (Thomas, 2026-09-01) so the outgoing content
     // dissolves rather than ghosting over the incoming one mid-hug.
     private var modeTransition: AnyTransition { .sectionSwap }
+
+    /// The floating panel's foot: the sections, and above them — inside the
+    /// panel, as the container shows it over its section bar — the update
+    /// banner (Marcello, 2026-11-30). Measured together, so the list keeps
+    /// its last rows clear of both.
+    private var panelFooter: some View {
+        VStack(spacing: 0) {
+            if updates.showsBanner {
+                UpdateAlertCard()
+                    .padding(.horizontal, PanelMetrics.barOuterInset)
+                    .padding(.bottom, DSSpace.l)
+                    .measureHeight(UpdateBannerHeightKey.self)
+            }
+            TodoTabRow(rulePosition: .above)
+                .notchEntry(index: 1)
+        }
+        .measureHeight(TabRowHeightKey.self)
+    }
 
     var body: some View {
         // §2.3: the shortcuts overlay sits ON TOP of the live content —
@@ -348,9 +367,7 @@ struct TodoTabView: View {
                 }
 
                 if !isContainerLayout, store.showsSpaceBar, !hasFloatingFooter {
-                    TodoTabRow(rulePosition: .above)
-                        .notchEntry(index: 1)
-                        .measureHeight(TabRowHeightKey.self)
+                    panelFooter
                 }
             }
             // The two pieces of furniture report upward; the list's budget
@@ -369,17 +386,18 @@ struct TodoTabView: View {
                     ZStack(alignment: .bottom) {
                         if footBlurVisible {
                             ProgressiveBlur(cornerRadius: PanelMetrics.blockRadius)
-                                .frame(height: PanelMetrics.floatingFooterBlurDepth)
+                                .frame(height: PanelMetrics.floatingFooterBlurDepth + PanelChrome.shared.updateBanner)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
-                        TodoTabRow(rulePosition: .above)
-                            .notchEntry(index: 1)
-                            .measureHeight(TabRowHeightKey.self)
+                        panelFooter
                     }
                     .zIndex(10)
                 }
             }
+            // After the overlay: a preference set inside an overlay only
+            // reaches the modifiers applied outside it.
+            .onPreferenceChange(UpdateBannerHeightKey.self) { PanelChrome.shared.updateBanner = $0 }
 
         }
         // The new-space card (experiment): grows out of the "New section"

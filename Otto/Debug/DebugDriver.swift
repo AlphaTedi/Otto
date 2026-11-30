@@ -1795,7 +1795,7 @@ enum DebugDriver {
         panelColumnHeight=\(app.panelColumnHeight) \
         notchExtraHeight=\(app.notchExtraHeight) \
         chromeDraftBlock=\(PanelChrome.shared.draftBlock) \
-        chromeTabRow=\(PanelChrome.shared.tabRow)
+        chromeTabRow=\(PanelChrome.shared.tabRow) updateBanner=\(PanelChrome.shared.updateBanner) showsBanner=\(UpdateController.shared.showsBanner)
         """)
     }
 

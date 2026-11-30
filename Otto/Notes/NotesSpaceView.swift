@@ -545,7 +545,7 @@ private struct StreamView: View {
                     })
                     // Travel for the last note to clear the floating pills.
                     // Outside the measurement, so it cannot feed its own test.
-                    .padding(.bottom, overlapsFooter(entries) ? PanelMetrics.floatingFooterDepth : 0)
+                    .padding(.bottom, overlapsFooter(entries) ? PanelMetrics.floatingFooterDepth + chrome.updateBanner : 0)
                 }
                 .coordinateSpace(name: NotesStreamOffsetKey.space)
                 .onPreferenceChange(NotesStreamOffsetKey.self) { streamOffset = $0 }
@@ -643,7 +643,7 @@ private struct StreamView: View {
 
     /// Notes reach the floating footer's blur band.
     private func overlapsFooter(_ entries: [QuickNote]) -> Bool {
-        !isContainer && natural(entries) > streamBudget - PanelMetrics.floatingFooterBlurDepth
+        !isContainer && natural(entries) > streamBudget - PanelMetrics.floatingFooterBlurDepth - chrome.updateBanner
     }
 
     private func streamViewport(_ entries: [QuickNote]) -> CGFloat {
