@@ -116,6 +116,8 @@ final class UpdateController: ObservableObject {
     /// (Marcello, 2026-11-15).
     func move(to next: Phase) {
         guard next != phase else { return }
+        Logger(subsystem: "com.notchsnap.app", category: "updates")
+            .notice("banner: \(String(describing: next), privacy: .public)")
         withAnimation(Motion.contentHug) { phase = next }
     }
 
@@ -242,10 +244,23 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
         }
         return true
     }
-    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
-        set(.downloading(progress: nil))
+    // Download phases only follow an Update the person pressed. The quiet
+    // background download (automaticallyDownloadsUpdates) used to move the
+    // banner to "Installing — Otto will restart" on its own, and the offer
+    // with the AI animation and Update never came (1.77.2 → 1.77.3,
+    // Marcello 2026-11-30): willInstallUpdateOnQuit only offers from idle.
+    private func follow(_ phase: UpdateController.Phase) {
+        Task { @MainActor in
+            switch UpdateController.shared.phase {
+            case .downloading, .installing: UpdateController.shared.move(to: phase)
+            default: break
+            }
+        }
     }
-    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { set(.installing) }
+    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
+        follow(.downloading(progress: nil))
+    }
+    func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { follow(.installing) }
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { set(.installing) }
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         Task { @MainActor in
