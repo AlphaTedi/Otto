@@ -117,8 +117,14 @@ final class PushToTalkKey {
             VoiceTranscriber.log.info("push-to-talk: no Input Monitoring yet")
             return
         }
-        let mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+        var mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
                               | (1 << CGEventType.keyUp.rawValue))
+        #if DEBUG || OTTO_LAB
+        // Otto Lab: also the "system defined" events (media keys, the
+        // dictation key, some keyboards' own Fn), traced only — to find
+        // what a second Fn key sends (Marcello, 2026-11-30).
+        mask |= CGEventMask(1 << 14)
+        #endif
         // macOS keeps 🌐 for itself too (double press = Apple's dictation)
         // and writing its preferences does not reach the running system
         // (2026-11-15). So the first choice is to catch Fn before macOS
@@ -174,6 +180,15 @@ final class PushToTalkKey {
     private static let callback: CGEventTapCallBack = { _, type, event, _ in
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
+        #if DEBUG || OTTO_LAB
+        if type.rawValue == 14, let ns = NSEvent(cgEvent: event) {
+            // A special key: its subtype and the key it carries (data1's top half).
+            let line = "SYSTEM subtype=\(ns.subtype.rawValue) data1=\(String(ns.data1, radix: 16)) "
+                + "key=\((ns.data1 & 0xFFFF0000) >> 16) state=\((ns.data1 & 0xFF00) >> 8)"
+            MainActor.assumeIsolated { PushToTalkKey.shared.note(line) }
+            return Unmanaged.passUnretained(event)
+        }
+        #endif
         let swallow = MainActor.assumeIsolated { () -> Bool in
             let key = PushToTalkKey.shared
             key.handle(type: type, keyCode: keyCode, flags: flags)
@@ -205,7 +220,7 @@ final class PushToTalkKey {
     func note(_ line: String) {
         let t = String(format: "%.3f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
         trace.append("\(t) \(line)")
-        if trace.count > 80 { trace.removeFirst(trace.count - 80) }
+        if trace.count > 600 { trace.removeFirst(trace.count - 600) }
     }
     /// Feeds a double tap of the current key through the same logic.
     func simulateDoubleTap() {
