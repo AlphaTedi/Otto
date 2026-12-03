@@ -45,6 +45,13 @@ struct DictationSettingsSection: View {
                           granted: pastes) {
                 TextTarget.requestPermission()
             }
+            if AIExperiment.isOn {
+                SettingRow(title: L10n.t("dictation.cleanup"), subtitle: L10n.t("dictation.cleanup.hint")) {
+                    RowSwitch(label: L10n.t("dictation.cleanup"), isOn: Binding(
+                        get: { app.settings.dictationCleanup },
+                        set: { value in app.updateSettings { $0.dictationCleanup = value } }))
+                }
+            }
             SettingRow(title: L10n.t("dictation.keep"), subtitle: L10n.t("voice.retention")
                 .replacingOccurrences(of: "%d", with: "\(app.settings.dictationRetentionDays)")) {
                 Picker(L10n.t("dictation.keep"), selection: Binding(

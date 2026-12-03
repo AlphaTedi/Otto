@@ -479,9 +479,10 @@ class NotchController: ObservableObject {
     /// `trigger` is only reported (anonymous usage counts): which way people
     /// open Otto is the keyboard-first question the numbers exist to answer.
     func triggerExpand(trigger: AnalyticsEvent.OpenTrigger = .other) {
-        // Cancel any collapse in progress
+        // Cancel any collapse in progress — an explicit open wins, forced or not.
         collapseTask?.cancel()
         collapseTask = nil
+        collapseIsForced = false
         hoverTask?.cancel()
         autoCollapseTimer?.invalidate()
         autoCollapseTimer = nil
@@ -648,10 +649,15 @@ class NotchController: ObservableObject {
         // the expanded state. Never collapse while a drag is in flight —
         // the user may be carrying a file to or from the tray — or while
         // the user is engaged (typing in the composer, date popover open).
-        guard state == .expanded, collapseTask == nil,
-              !isDragSessionActive, force || !isUserEngaged else { return }
+        guard state == .expanded, !isDragSessionActive, force || !isUserEngaged else { return }
+        // One at a time — but a forced close upgrades a polite one under way.
+        if collapseTask != nil {
+            if force { collapseIsForced = true }
+            return
+        }
 
         hoverTask?.cancel()
+        collapseIsForced = force
 
         collapseTask = Task { @MainActor in
             // Keep the content visible until the panel actually closes. A cancelled
@@ -685,6 +691,7 @@ class NotchController: ObservableObject {
             TodoStore.shared.archiveOldCompletedIfNeeded()
 
             collapseTask = nil
+            collapseIsForced = false
         }
     }
 
@@ -718,11 +725,20 @@ class NotchController: ObservableObject {
     }
 
     func cancelCollapse() {
-        collapseTask?.cancel()
-        collapseTask = nil
         autoCollapseTimer?.invalidate()
         autoCollapseTimer = nil
+        // A FORCED close — Esc, an outside click, the meeting alert going
+        // away — is not undone by the pointer passing over the notch. It was:
+        // the alert snoozed itself, the pointer happened to be near the top
+        // of the screen, the close was cancelled, and 0.6 s later the card
+        // gave way to the whole to-do panel (Marcello, 2026-12-03).
+        guard !collapseIsForced else { return }
+        collapseTask?.cancel()
+        collapseTask = nil
     }
+
+    /// The collapse under way was forced (triggerCollapse(force: true)).
+    private var collapseIsForced = false
 
     /// Straight to idle, skipping the collapse policy (engagement, pinned
     /// surfaces). DebugDriver's `collapse` command only.
@@ -730,6 +746,7 @@ class NotchController: ObservableObject {
         hoverTask?.cancel()
         collapseTask?.cancel()
         collapseTask = nil
+        collapseIsForced = false
         withAnimation(NotchAnimation.collapse) {
             state = .idle
         }
@@ -1019,6 +1036,7 @@ class NotchController: ObservableObject {
     }
 
     private func handleMouseMoved(_ location: NSPoint, timestamp: TimeInterval) {
+        captureLockedKeys(at: location)
         // Pointing at another display's notch: the panel goes there first.
         if state != .expanded, !isDragSessionActive, let other = stubScreen(at: location),
            AppState.shared.settings.notchTrigger == .hover {
@@ -1207,7 +1225,8 @@ class NotchController: ObservableObject {
     }
 
     /// −1 on the locked band's ✕, +1 on its ✓, nil elsewhere: a square the
-    /// band's height at each end of it, a little forgiving.
+    /// band's height at each end of it, a little forgiving — and never past
+    /// the band's own ends (it used to run out to the screen's edges).
     private func lockedKey(at location: NSPoint) -> Int? {
         let rect = visibleShapeScreenRect()
         guard let screen = notchScreen else { return nil }
@@ -1216,9 +1235,26 @@ class NotchController: ObservableObject {
         let bandTop = top - notchSize.height
         guard location.y <= bandTop + 2, location.y >= bandTop - band - 4 else { return nil }
         let half = notchSize.width / 2 + NotchActivityView.bandOutset
-        if location.x <= rect.midX - half + band { return -1 }
-        if location.x >= rect.midX + half - band { return 1 }
+        let slack: CGFloat = 4
+        if location.x >= rect.midX - half - slack, location.x <= rect.midX - half + band { return -1 }
+        if location.x <= rect.midX + half + slack, location.x >= rect.midX + half - band { return 1 }
         return nil
+    }
+
+    /// A locked dictation's ✕ and ✓ take their OWN clicks.
+    ///
+    /// The closed notch lets every click through to the app beneath (it must:
+    /// the window is far larger than the shape), and the keys were read from
+    /// that click on its way past. Over the built-in display's notch there is
+    /// nothing beneath; on a second display the browser's tabs are there, so
+    /// pressing ✓ also clicked the tab behind it (Marcello, 2026-12-03). Now
+    /// the window takes the pointer while it is over a key, and only then.
+    private func captureLockedKeys(at location: NSPoint) {
+        guard state == .idle, let panel else { return }
+        let over = PushToTalkDictation.shared.isLocked
+            && visibleShapeScreenRect().contains(location)
+            && lockedKey(at: location) != nil
+        if panel.ignoresMouseEvents == over { panel.ignoresMouseEvents = !over }
     }
 
     func visibleShapeScreenRect() -> NSRect {

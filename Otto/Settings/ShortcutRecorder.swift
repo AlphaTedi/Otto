@@ -52,6 +52,15 @@ struct ShortcutRecorder: View {
                     .help(kind == .dictation ? "Back to fn" : "Remove this shortcut")
                 }
             }
+            // Another keyboard's Fn (and some of its keys) never reach the
+            // Mac at all — the keyboard keeps them (Marcello, 2026-12-03).
+            if recording, kind == .dictation, live.isEmpty, problem == nil {
+                Text("Nothing happens? That keyboard keeps the key to itself \u{2014} try another.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.trailing)
+            }
             if let note = problem ?? refusedNote {
                 Text(note)
                     .font(.caption)

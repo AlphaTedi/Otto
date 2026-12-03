@@ -106,6 +106,22 @@ final class DialKit {
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                     try? PushToTalkKey.shared.trace.joined(separator: "\n")
                         .write(toFile: "/tmp/otto-ptt-log.txt", atomically: true, encoding: .utf8)
+                } else if command.hasPrefix("polish ") {
+                    // The dictation cleanup on a sentence; result and time in
+                    // /tmp/otto-polish.txt.
+                    let text = String(command.dropFirst("polish ".count))
+                    Task { @MainActor in
+                        let start = Date()
+                        let out = await DictationPolish.polish(text)
+                        let line = "\(String(format: "%.2f", Date().timeIntervalSince(start)))s: \(out ?? "(kept as heard)")\n"
+                        if let handle = FileHandle(forWritingAtPath: "/tmp/otto-polish.txt") {
+                            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+                        } else { try? line.write(toFile: "/tmp/otto-polish.txt", atomically: true, encoding: .utf8) }
+                    }
+                } else if command.hasPrefix("open-perf") {
+                    if #available(macOS 14.0, *) {
+                        OpenPerfProbe.shared.run(String(command.dropFirst("open-perf".count)).trimmingCharacters(in: .whitespaces))
+                    }
                 } else if command == "call-status" {
                     let call = CallDetector.activeCall()
                     let line = "ai=\(AIExperiment.isOn) recording=\(MeetingRecorder.shared.isRecording) "
