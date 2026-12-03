@@ -60,6 +60,9 @@ extension MeetingRecorder {
 /// transcript, folded.
 struct MeetingAIBlock: View {
     let note: QuickNote
+    /// The open transcript in a short well of its own (the floating panels),
+    /// or at its full length in the page that scrolls it (the dock).
+    var transcriptScrolls = true
     @ObservedObject private var recorder = MeetingRecorder.shared
     @ObservedObject private var connection = AIConnection.shared
     @ObservedObject private var todos = TodoStore.shared
@@ -104,8 +107,14 @@ struct MeetingAIBlock: View {
             .padding(.trailing, usesDock ? NotchContainerMetrics.contentInFrame : 22) // ds-allow: MeetingContextControls' column
             .padding(.top, DSSpace.xxl)
             .padding(.bottom, DSSpace.xxl)
+            // Otto Lab opens the transcript for its snapshots (DialKit).
+            .onReceive(NotificationCenter.default.publisher(for: Self.labOpenTranscript)) { _ in
+                showsTranscript = true
+            }
         }
     }
+
+    static let labOpenTranscript = Notification.Name("otto.lab.openTranscript")
 
     /// "● 12:39 Recording", and under it what has been heard so far, grey
     /// because it is not final.
@@ -238,48 +247,20 @@ struct MeetingAIBlock: View {
             }
             .buttonStyle(.plain)
             if showsTranscript {
-                ScrollView {
-                    Text(transcript)
-                        .font(DSType.step)
-                        .foregroundStyle(palette.textSecondary)
-                        .lineSpacing(DSSpace.xxs)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                let text = Text(transcript)
+                    .font(DSType.step)
+                    .foregroundStyle(palette.textSecondary)
+                    .lineSpacing(DSSpace.xxs)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if transcriptScrolls {
+                    ScrollView { text }
+                        .frame(maxHeight: 180) // ds-allow: a folded transcript's cap, the list still scrolls
+                } else {
+                    text.fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxHeight: 180) // ds-allow: a folded transcript's cap, the list still scrolls
             }
         }
-    }
-}
-
-/// The dock's panel has a fixed height: the summary hugs its content up to a
-/// budget, then scrolls, so it never runs under the bar or pushes the note's
-/// own text out of view (2026-11-26).
-struct MeetingAIScroll: View {
-    let note: QuickNote
-
-    /// Leaves the note's text a few lines under it in the dock's panel.
-    private static let budget: CGFloat = 260 // ds-allow: the dock panel's room for the summary
-
-    var body: some View {
-        // The whole block when it fits the budget, else the same block in a
-        // scroll view of the budget's height. No measuring: a measured height
-        // went stale while recording and cut the to-dos off (2026-11-26).
-        ViewThatFits(in: .vertical) {
-            MeetingAIBlock(note: note)
-            ScrollView(showsIndicators: false) {
-                MeetingAIBlock(note: note)
-            }
-            .mask(
-                VStack(spacing: 0) {
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: DSSpace.xxl)
-                }
-            )
-        }
-        .frame(maxHeight: Self.budget)
-        .layoutPriority(1)
     }
 }
 

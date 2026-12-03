@@ -266,8 +266,9 @@ struct NotchShapeView: View {
             .animation(shapeAnimation, value: state)
             // Hugging height (§8.3): the silhouette grows/shrinks on the SAME
             // spring as row enter/exit, so container and content move as one.
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : NotchAnimation.contentHug,
-                       value: extraExpandedHeight)
+            // …or none while a hand pulls it, and the throw's own spring
+            // after (NotchStretch).
+            .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion), value: extraExpandedHeight)
             .onChange(of: state) { newState in
                 if !reduceMotion {
                     runSquishAnimation(for: newState)
@@ -320,6 +321,14 @@ struct NotchShapeView: View {
             // the rounded body (otherwise on taller presets the bottom rows
             // would visibly stick out past the rounded corners and look like
             // they had been "cut").
+            // The clip is ALWAYS here; only what it clips comes and goes.
+            // It used to be a modifier of the mounted content, so it was
+            // born with that content on the opening frame — the heaviest one
+            // — and could only start growing a run-loop later (async), behind
+            // the black: the rows' edge trailed the silhouette, one part of
+            // the notch arriving before the other (Marcello, 2026-12-03).
+            // Always present, it moves in the same transaction as the black.
+            ZStack(alignment: .top) {
             if contentMounted {
                 content
                     // TOP alignment (FB4): if the content is ever taller than
@@ -348,6 +357,8 @@ struct NotchShapeView: View {
                     // Children read this to time their own entry against the
                     // silhouette's expansion.
                     .environment(\.notchContentAppeared, contentVisible)
+            }
+            }
                     // The content is laid out at its EXPANDED size the whole
                     // time — it never reflows while the notch grows or
                     // shrinks — and only the clip moves.
@@ -368,10 +379,9 @@ struct NotchShapeView: View {
                         .scaleEffect(x: squishScaleX, y: squishScaleY, anchor: .top)
                         // Content window + clip mask track the hugging
                         // silhouette on the same spring (§8.4).
-                        .animation(reduceMotion ? .easeInOut(duration: 0.15) : NotchAnimation.contentHug,
+                        .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion),
                                    value: extraExpandedHeight)
                     }
-            }
 
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -395,17 +405,10 @@ struct NotchShapeView: View {
                : newState == .hovering ? NotchAnimation.hover : NotchAnimation.collapse)
         if newState == .expanded {
             NotchContentFade.openedAt = Date()
-            if !contentMounted {
-                // Start the clip where the black is (the hover size), then
-                // grow it with the black.
-                var still = Transaction()
-                still.disablesAnimations = true
-                withTransaction(still) { maskState = .hovering }
-                contentMounted = true
-                DispatchQueue.main.async { withAnimation(spring) { maskState = .expanded } }
-            } else {
-                withAnimation(spring) { maskState = .expanded }
-            }
+            // The clip is already where the black is (it follows every
+            // state), so it grows with the black from this same frame.
+            contentMounted = true
+            withAnimation(spring) { maskState = .expanded }
             return
         }
         withAnimation(spring) { maskState = newState }

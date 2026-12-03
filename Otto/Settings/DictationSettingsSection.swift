@@ -18,13 +18,8 @@ struct DictationSettingsSection: View {
             }
             SettingRow(title: L10n.t("dictation.key"),
                        subtitle: app.settings.dictationKey == .fn && globeTaken ? L10n.t("dictation.fnHint") : nil) {
-                Picker(L10n.t("dictation.key"), selection: Binding(
-                    get: { app.settings.dictationKey },
-                    set: { value in app.updateSettings { $0.dictationKey = value } })) {
-                    ForEach(DictationKey.allCases) { key in Text(key.title).tag(key) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                // Any one key, recorded (Settings › Shortcuts has it too).
+                ShortcutRecorder(.dictation)
             }
             if app.settings.dictationKey == .fn && globeTaken {
                 HStack {
@@ -49,6 +44,13 @@ struct DictationSettingsSection: View {
             permissionRow(title: L10n.t("dictation.accessibility"), hint: L10n.t("dictation.accessibilityHint"),
                           granted: pastes) {
                 TextTarget.requestPermission()
+            }
+            if AIExperiment.isOn {
+                SettingRow(title: L10n.t("dictation.cleanup"), subtitle: L10n.t("dictation.cleanup.hint")) {
+                    RowSwitch(label: L10n.t("dictation.cleanup"), isOn: Binding(
+                        get: { app.settings.dictationCleanup },
+                        set: { value in app.updateSettings { $0.dictationCleanup = value } }))
+                }
             }
             SettingRow(title: L10n.t("dictation.keep"), subtitle: L10n.t("voice.retention")
                 .replacingOccurrences(of: "%d", with: "\(app.settings.dictationRetentionDays)")) {

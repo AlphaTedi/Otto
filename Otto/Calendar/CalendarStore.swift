@@ -61,7 +61,9 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastError: String?
 
     /// Lead times, in minutes — configurable per the PRD's Settings mockup.
-    @AppStorage("calAmbientLeadMinutes") var ambientLeadMinutes: Int = 15
+    /// The countdown on the closed notch: from an hour before (Marcello,
+    /// 2026-12-03 — 15 minutes was too late to plan around the next meeting).
+    @AppStorage("calAmbientLeadMinutes") var ambientLeadMinutes: Int = 60
     /// 5 by default: the onboarding promises a heads-up five minutes before
     /// a meeting (onboarding SPEC §13.4), and reads this value to say so.
     @AppStorage("calAlertLeadMinutes") var alertLeadMinutes: Int = 5
@@ -177,7 +179,10 @@ final class CalendarStore: ObservableObject {
         // Meeting Lab fixtures ride along with the real calendar, sorted in,
         // and survive every tick; notes only ever see the real ones.
         let merged = (fetched + labMeetings.filter { $0.end > Date() }).sorted { $0.start < $1.start }
-        withAnimation(NotchAnimation.contentHug) { meetings = merged }
+        // Only when something changed: every assignment re-renders all
+        // that watches the calendar, and this runs as the notch opens — a
+        // dropped frame mid-animation for the same list (2026-12-03).
+        if merged != meetings { withAnimation(Motion.contentHug) { meetings = merged } }
         NotesStore.shared.observeMeetings(fetched)
         evaluateAlerts()
     }

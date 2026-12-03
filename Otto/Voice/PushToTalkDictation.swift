@@ -122,7 +122,10 @@ final class PushToTalkDictation: ObservableObject {
         set(.transcribing)
         Task {
             guard await starting?.value ?? false else { set(.idle); return }
-            let text = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
+            let heard = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
+            // Filler and misheard words out by the user's AI, still
+            // "Transcribing" in the band; as heard if it cannot help.
+            let text = await DictationPolish.polish(heard) ?? heard
             deliver(text)
         }
     }

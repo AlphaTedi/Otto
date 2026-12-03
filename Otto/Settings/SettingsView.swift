@@ -918,21 +918,33 @@ struct OpeningSettingsView: View {
 
 // MARK: - Shortcuts
 
-/// Read-only, and exactly what HotkeyManager registers — the earlier list
-/// advertised a ⌃⇧F tray and a ⌥Space that were never bound.
+/// Exactly what HotkeyManager registers, each one recordable (ShortcutRecorder,
+/// Marcello 2026-11-30, after Raycast): click a shortcut and press the new keys.
 struct ShortcutsSettingsView: View {
+    @ObservedObject private var app = AppState.shared
+
     var body: some View {
         SettingsPage(section: .shortcuts) {
             Section {
-                row("New to-do", HotkeyManager.quickEntryDisplay)
-                row("Show or hide the new to-do field", "\u{2325}\u{2318}N")
-                row("Open To-dos", "\u{2303}\u{21E7}T")
-                row("Open Notes", "\u{2303}\u{21E7}E")
+                ForEach(ShortcutAction.allCases) { action in
+                    SettingRow(title: action.title) { ShortcutRecorder(.action(action)) }
+                }
+                SettingRow(title: "Dictate anywhere (hold)") { ShortcutRecorder(.dictation) }
                 row("Join meeting (while an alert is up)", "\u{2318}\u{21A9}")
             } header: {
                 Text("Anywhere")
             } footer: {
-                Text("These work from any app.")
+                HStack(alignment: .firstTextBaseline) {
+                    Text("These work from any app. Click one and press the keys you want; Esc cancels.")
+                    Spacer()
+                    Button("Restore Defaults") {
+                        app.updateSettings {
+                            $0.shortcuts = [:]
+                            $0.dictationKey = .fn
+                        }
+                    }
+                    .disabled(app.settings.shortcuts.isEmpty && app.settings.dictationKey == .fn)
+                }
             }
 
             Section("In Otto") {

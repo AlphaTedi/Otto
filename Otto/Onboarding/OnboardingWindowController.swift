@@ -331,8 +331,8 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         // ⌃⇧N reaching this window at all means Carbon did not take it — the
         // hotkey is someone else's. Count the press anyway while the window
         // is key (v3 §4.4's local fallback).
-        if model.step == .shortcut, event.keyCode == 45,
-           flags.contains(.control), flags.contains(.shift), !command {
+        if model.step == .shortcut, let combo = ShortcutAction.newTodo.combo,
+           UInt32(event.keyCode) == combo.keyCode, KeyCombo.carbon(flags) == combo.modifiers {
             model.shortcutFired(); return true
         }
         if typing { return false }

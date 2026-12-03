@@ -167,6 +167,16 @@ enum Motion {
     /// A stroke drawing itself (the check), decelerating to its end.
     static var draw: Animation       { isReduced ? fade : .easeOut(duration: 0.32) }
 
+    /// The notch let go of after a stretch (NotchStretch): a spring that
+    /// leaves at the speed the hand was moving, with the small bounce a drag
+    /// earns. `velocity` is relative — pt/s over the distance left to travel.
+    /// duration 0.5, bounce 0.2 as stiffness/damping, so it takes a velocity.
+    static func stretchRelease(velocity: Double) -> Animation {
+        isReduced ? fade : .interpolatingSpring(mass: 1, stiffness: 158, damping: 20, initialVelocity: velocity)
+    }
+    /// The same travel from a key: no force was applied, so no bounce.
+    static var stretchKey: Animation { isReduced ? fade : .spring(response: 0.42, dampingFraction: 1) }
+
     /// A spinner's turn, forever. Nil under Reduce Motion: it holds still.
     static var spin: Animation? {
         isReduced ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false)

@@ -19,6 +19,8 @@ import SwiftUI
 
 struct NotchRootView: View {
     @ObservedObject var controller: NotchController
+    /// The pulled-down height (NotchStretch) moves the silhouette.
+    @ObservedObject private var stretch = NotchStretch.shared
     @EnvironmentObject var appState: AppState
     @AppStorage("notchLayout") private var notchLayout: NotchLayout = .panels
     @AppStorage(DockExperiment.key) private var containerDock = false
@@ -76,6 +78,8 @@ struct NotchRootView: View {
         // Otto Lab: a tweak or Break UI rebuilds the tree (LabHooks).
         .labRefreshable()
         .animation(NotchAnimation.contentHug, value: controller.state)
+        // Pulling the notch down is for this opening only.
+        .onChange(of: controller.state) { state in if state != .expanded { stretch.reset() } }
     }
 
     /// In `.panels` the silhouette never grows to `.expanded` any more —
@@ -250,6 +254,8 @@ private struct ContainerMenuLayer: View {
 /// alert that took over the whole panel, so an upcoming one was invisible.
 private struct ContainerMeetingCard: View {
     @ObservedObject var controller: NotchController
+    /// The pulled-down height (NotchStretch) moves the silhouette.
+    @ObservedObject private var stretch = NotchStretch.shared
     @ObservedObject private var calendar = CalendarStore.shared
     @ObservedObject private var store = TodoStore.shared
     @ObservedObject private var recorder = MeetingRecorder.shared
@@ -308,7 +314,7 @@ private struct ContainerMeetingCard: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
-        .animation(NotchAnimation.contentHug, value: appState.notchExtraHeight)
+        .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion), value: appState.notchExtraHeight)
         .animation(NotchAnimation.contentHug, value: meeting?.id)
         .animation(NotchAnimation.contentHug, value: recorder.offer)
         .animation(NotchAnimation.contentHug, value: pushToTalk.isLocked)
@@ -338,6 +344,7 @@ private struct ContainerMeetingCard: View {
 /// already lived up here). Out here it refracts the list scrolling under it.
 private struct DockBarLayer: View {
     @ObservedObject var controller: NotchController
+    @ObservedObject private var stretch = NotchStretch.shared
     @ObservedObject private var store = TodoStore.shared
     @ObservedObject private var notes = NotesStore.shared
     @ObservedObject private var dock = DockState.shared
@@ -373,11 +380,17 @@ private struct DockBarLayer: View {
             // and the note's tools alike.
             .barTipHost()
             .padding(.horizontal, NotchContainerMetrics.barInset)
-            .padding(.bottom, NotchContainerMetrics.barBottom)
             .frame(width: controller.containerBodyWidth)
             .onHover { if $0 { controller.cancelCollapse() } }
+            // The foot under the bar: the grabber that pulls the notch down
+            // (NotchStretch). The bar's own bottom margin, now a handle.
+            NotchStretchHandle()
+                .frame(width: controller.containerBodyWidth - NotchContainerMetrics.barInset * 2,
+                       height: NotchContainerMetrics.barBottom)
+                .onHover { if $0 { controller.cancelCollapse() } }
         }
         .frame(height: controller.containerSilhouetteHeight)
+        .animation(NotchStretch.heightAnimation(reduceMotion: reduceMotion), value: controller.containerSilhouetteHeight)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // The menus measure their anchors in this space; here it IS the root's.
         .coordinateSpace(name: OttoMenuStyle.space)
