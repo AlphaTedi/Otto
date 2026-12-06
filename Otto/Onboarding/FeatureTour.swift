@@ -109,6 +109,18 @@ final class FeatureTour: ObservableObject {
     }
     #endif
 
+    #if DEBUG || OTTO_LAB
+    /// The dial kit: the tour open on its permissions step.
+    func labShowPermissions() {
+        present(.aiPowers)
+        asksPermissions = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            index = steps.firstIndex { $0.id == "ai-permissions" } ?? 0
+        }
+    }
+    #endif
+
     #if DEBUG
     /// DebugDriver: the AI tour open on one page.
     func debugShow(page: Int, permissions: Bool = false) {
@@ -120,6 +132,13 @@ final class FeatureTour: ObservableObject {
 
     func next() {
         guard let tour = current else { return }
+        // The permissions step's button allows the next grant; it moves on
+        // only once all are on — "Later" is the way past (Marcello,
+        // 2026-12-06: Next skipped them, and dictation never worked).
+        if onPermissionsStep, let grant = VoiceGrant.missing.first {
+            grant.request()
+            return
+        }
         // The connect step's button is the flow's: Continue, Copy, Sign in…
         // and only once connected does it finish the tour.
         if onConnectStep, !AIConnectFlow.shared.primary() { return }
@@ -135,6 +154,18 @@ final class FeatureTour: ObservableObject {
         if onConnectStep, AIConnectFlow.shared.back() { return }
         guard index > 0 else { return }
         withAnimation(Motion.contentHug) { index -= 1 }
+    }
+
+    /// "Later" on the permissions step: on, without them.
+    func skipPermissions() {
+        guard onPermissionsStep, index < steps.count - 1 else { return }
+        withAnimation(Motion.contentHug) { index += 1 }
+    }
+
+    /// The footer's Next: on the permissions step, the next grant.
+    var nextTitle: String {
+        if onPermissionsStep, let grant = VoiceGrant.missing.first { return grant.actionTitle }
+        return L10n.t("tour.next")
     }
 
     /// Skip, Esc or the end: the tour counts as seen either way.
@@ -160,8 +191,8 @@ final class FeatureTour: ObservableObject {
         switch keyCode {
         case _ where onConnectStep && AIConnectFlow.shared.handleKey(keyCode: keyCode):
             break                        // ↑ ↓ 1 2 on the pick, C / T on the install
-        case 46 where onPermissionsStep: VoicePermissionsStage.allowMicrophone()   // M
-        case 2 where onPermissionsStep: VoicePermissionsStage.allowDictation()     // D
+        case _ where onPermissionsStep && VoiceGrant.allCases.contains(where: { $0.keyCode == keyCode }):
+            VoiceGrant.allCases.first { $0.keyCode == keyCode }?.request()   // M, A, I
         case 123: back()                 // ←
         case 124, 36, 76: next()         // →, ⏎
         case 53: close()                 // Esc

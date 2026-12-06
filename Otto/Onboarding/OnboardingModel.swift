@@ -58,6 +58,8 @@ final class OnboardingModel: ObservableObject {
     enum Keys {
         static let completed = "onboarding.completed"
         static let lastStep = "onboarding.lastStep"
+        /// Open at login was switched on once, as the default.
+        static let loginDefaultApplied = "onboarding.loginDefaultApplied"
         /// Direction B's focus choice. v3 has none; an old value is ignored.
         static let legacyFocus = "onboarding.focus"
     }
@@ -92,8 +94,38 @@ final class OnboardingModel: ObservableObject {
             .sink { [weak self] _ in self?.shortcutFired() }
             .store(in: &bag)
 
+        // The footer's title follows the grants (PermissionsStepContent).
+        permissions.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &bag)
+
         Analytics.track(.onboardingStarted)
         Analytics.track(.onboardingStepViewed(step))
+    }
+
+    // MARK: Permissions: the footer asks for them, one at a time
+
+    /// On the permissions step the footer's button is the next grant still
+    /// off — the calendar, then voice's three (VoiceGrant) — and Continue
+    /// only once they are on. A colleague pressed the big button and went
+    /// straight past them (Marcello, 2026-12-06).
+    var primaryTitle: String {
+        guard step == .permissions else { return step.primaryTitle }
+        if permissions.calendar == .notDetermined {
+            return String(format: L10n.t("grant.allow"), L10n.t("grant.calendar.short"))
+        }
+        if AIExperiment.isOn, let grant = VoiceGrant.missing.first { return grant.actionTitle }
+        return step.primaryTitle
+    }
+
+    /// The footer's button on the permissions step: asks for the next grant.
+    /// False when all are on, and the button moves on.
+    func grantNextPermission() -> Bool {
+        guard step == .permissions else { return false }
+        if permissions.calendar == .notDetermined { permissions.grantCalendar(); return true }
+        if AIExperiment.isOn, let grant = VoiceGrant.missing.first { grant.request(); return true }
+        return false
     }
 
     // MARK: Navigation
@@ -241,6 +273,13 @@ final class OnboardingModel: ObservableObject {
         // Whatever the style step showed is what opens, even if it was never
         // touched (the notch default is not written until then).
         AppState.shared.setNotchLayout(displayMode.layout)
+        // Opens at login, by default: asked no more in the onboarding
+        // (Marcello, 2026-12-06), switched off in Settings › General. Once
+        // per Mac, so a re-run never turns back on what was turned off.
+        if !defaults.bool(forKey: Keys.loginDefaultApplied) {
+            defaults.set(true, forKey: Keys.loginDefaultApplied)
+            if SMAppService.mainApp.status != .enabled { permissions.setLogin(true) }
+        }
         if let first = TodoStore.shared.firstUserCollection {
             TodoStore.shared.selectCollection(first.id)
         }
@@ -263,7 +302,12 @@ final class PermissionsModel: ObservableObject {
     /// "Found N calendars · next up: …", or nil when there is nothing true to say.
     @Published private(set) var calendarSummary: String?
 
+    /// Voice's grants as last read (VoiceGrant), so the rows and the footer
+    /// follow a switch flipped in System Settings.
+    @Published private(set) var voice: [VoiceGrant: Bool] = [:]
+
     private var observers: [NSObjectProtocol] = []
+    private var poll: Timer?
 
     init() { refresh() }
 
@@ -278,11 +322,18 @@ final class PermissionsModel: ObservableObject {
         observers.append(NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { [weak self] _ in Task { @MainActor in self?.refresh() } })
+        // System Settings is another app: a switch flipped there while Otto
+        // stays in the back would never be seen otherwise.
+        poll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
     }
 
     func stopWatching() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
+        poll?.invalidate()
+        poll = nil
     }
 
     func refresh() {
@@ -300,6 +351,14 @@ final class PermissionsModel: ObservableObject {
             withAnimation(.easeInOut(duration: 0.3)) { calendar = next }
         }
         loginEnabled = SMAppService.mainApp.status == .enabled
+        let nowVoice = Dictionary(uniqueKeysWithValues: VoiceGrant.allCases.map { ($0, $0.isGranted) })
+        if nowVoice != voice {
+            // Just allowed: the key starts listening now, not at next launch.
+            if nowVoice[.accessibility] == true, voice[.accessibility] == false {
+                PushToTalkDictation.shared.configure()
+            }
+            withAnimation(.easeInOut(duration: 0.3)) { voice = nowVoice }
+        }
         updateSummary()
     }
 

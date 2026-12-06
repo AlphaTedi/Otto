@@ -123,10 +123,12 @@ final class PushToTalkDictation: ObservableObject {
         Task {
             guard await starting?.value ?? false else { set(.idle); return }
             let heard = await transcriber.finish().trimmingCharacters(in: .whitespacesAndNewlines)
-            // Filler and misheard words out by the user's AI, still
-            // "Transcribing" in the band; as heard if it cannot help.
-            let text = await DictationPolish.polish(heard) ?? heard
+            // Tidied at once; through the user's AI only when it needs a
+            // model (a correction said aloud, dictated punctuation), and
+            // never for long (DictationPolish).
+            let (text, problem) = await DictationPolish.polish(heard)
             deliver(text)
+            if case .signInAgain(let engine) = problem { notifySignIn(engine) }
         }
     }
 
@@ -182,6 +184,19 @@ final class PushToTalkDictation: ObservableObject {
             show(.ready(text), for: 6)
         }
     }
+
+    /// The AI's sign-in ran out: said once, after the words went in, so
+    /// the cleanup does not fail in silence every time.
+    private func notifySignIn(_ engine: AIEngine) {
+        guard !signInNoticeShown else { return }
+        signInNoticeShown = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard phase == .idle else { return }
+            show(.notice(String(format: L10n.t("ai.signInAgain"), engine.name)), for: 4)
+        }
+    }
+    private var signInNoticeShown = false
 
     /// "Copy" in the band.
     func copyReady() {
