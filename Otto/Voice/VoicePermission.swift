@@ -56,17 +56,19 @@ enum VoicePermission {
 // macOS prompts at once, and the rows only looked again when Otto came back
 // to the front. Now, in the onboarding and in the what's-new tour alike:
 //
-//   • one row per grant, saying what it does and where macOS keeps it;
+//   • one row per grant, saying what it does in one line;
 //   • the footer's big button IS the next grant ("Allow Microphone", then
 //     "Allow Accessibility"…) and only says Continue once all are on;
 //     "Later" is a quiet link;
-//   • asked once already (macOS shows its own prompt only once), the next
-//     press opens that grant's page in System Settings, and the row says
-//     what to switch on there;
+//   • Accessibility's Allow opens System Settings with a card beside it
+//     that shows what to do there (AccessibilityGuide), as Wispr Flow does;
 //   • the rows look again every second while they are on screen.
 
 enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
-    case microphone, accessibility, inputMonitoring
+    // Two, not three (2026-12-06): with Accessibility Otto also hears the
+    // dictation key (an active event tap), as Wispr Flow does — Input
+    // Monitoring is no longer asked.
+    case microphone, accessibility
 
     var id: String { rawValue }
 
@@ -83,7 +85,6 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .microphone: return VoicePermission.isGranted
         case .accessibility: return TextTarget.hasPermission
-        case .inputMonitoring: return PushToTalkKey.hasPermission
         }
     }
 
@@ -99,18 +100,18 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         }
         switch self {
         case .microphone: return L10n.t("grant.microphone.caption")
-        case .accessibility: return L10n.t("grant.accessibility.caption")
-        case .inputMonitoring:
-            return String(format: L10n.t("grant.inputMonitoring.caption"), AppState.shared.settings.dictationKey.glyph)
+        case .accessibility:
+            return String(format: L10n.t("grant.accessibility.caption"), AppState.shared.settings.dictationKey.glyph)
         }
     }
 
     /// The name macOS gives it in Privacy & Security.
     var settingsName: String { L10n.t("grant.\(rawValue).settings") }
 
-    /// The footer's button for it: Allow, or Open Settings once asked.
+    /// The footer's button for it: Allow — or, for a refused microphone,
+    /// Open Settings. Accessibility's Allow always brings its guide back.
     @MainActor var actionTitle: String {
-        if wasAsked, self != .microphone || VoicePermission.isDenied { return L10n.t("ob.perm.openSettings") }
+        if self == .microphone, VoicePermission.isDenied { return L10n.t("ob.perm.openSettings") }
         return String(format: L10n.t("grant.allow"), L10n.t("grant.\(rawValue).short"))
     }
 
@@ -119,7 +120,6 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .microphone: return "M"
         case .accessibility: return "A"
-        case .inputMonitoring: return "I"
         }
     }
 
@@ -127,15 +127,13 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .microphone: return 46
         case .accessibility: return 0
-        case .inputMonitoring: return 34
         }
     }
 
     var icon: String {
         switch self {
         case .microphone: return "mic"
-        case .accessibility: return "cursorarrow.rays"
-        case .inputMonitoring: return "keyboard"
+        case .accessibility: return "keyboard"
         }
     }
 
@@ -155,9 +153,9 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         case .microphone:
             Task { await VoicePermission.request() }
         case .accessibility:
-            if asked { openSettings() } else { TextTarget.requestPermission() }
-        case .inputMonitoring:
-            if asked { openSettings() } else { PushToTalkKey.requestPermission() }
+            // System Settings and the card that shows what to do there.
+            _ = asked
+            AccessibilityGuide.shared.show()
         }
     }
 
@@ -166,7 +164,6 @@ enum VoiceGrant: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .microphone: anchor = "Privacy_Microphone"
         case .accessibility: anchor = "Privacy_Accessibility"
-        case .inputMonitoring: anchor = "Privacy_ListenEvent"
         }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
             NSWorkspace.shared.open(url)
@@ -213,7 +210,7 @@ struct VoicePermissionsStage: View {
         let now = Self.read()
         guard now != granted else { return }
         // Just granted: the key starts listening now, not at next launch.
-        if now[.inputMonitoring] == true, granted[.inputMonitoring] != true { PushToTalkDictation.shared.configure() }
+        if now[.accessibility] == true, granted[.accessibility] != true { PushToTalkDictation.shared.configure() }
         granted = now
         // The footer's button follows ("Allow Accessibility" → "Continue").
         FeatureTour.shared.objectWillChange.send()
@@ -243,7 +240,7 @@ struct VoicePermissionsStage: View {
                 }
                 .transition(.opacity)
             } else {
-                PrimaryActionButton(title: grant.wasAsked && grant != .microphone ? L10n.t("ob.perm.openSettings") : L10n.t("tour.allow"),
+                PrimaryActionButton(title: L10n.t("tour.allow"),
                                     variant: isNext ? .primary : .outline, size: .sm) { grant.request() }
                     .ottoTooltip(grant.actionTitle, shortcut: grant.key)
                     .fixedSize()

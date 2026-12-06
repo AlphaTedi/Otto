@@ -29,21 +29,12 @@ struct DictationSettingsSection: View {
                     }
                 }
             }
-            permissionRow(title: L10n.t("dictation.inputMonitoring"), hint: L10n.t("dictation.inputMonitoringHint"),
-                          granted: listens) {
-                PushToTalkKey.requestPermission()
-                open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
-            }
-            if !listens {
-                // macOS applies Input Monitoring only to a freshly opened app.
-                HStack {
-                    Spacer()
-                    Button(String(format: L10n.t("dictation.reopen"), AppBuild.displayName)) { Self.relaunch() }
-                }
-            }
+            // One grant for the key and the paste: Accessibility (Input
+            // Monitoring is no longer asked, 2026-12-06), with the card that
+            // shows what to do in System Settings.
             permissionRow(title: L10n.t("dictation.accessibility"), hint: L10n.t("dictation.accessibilityHint"),
                           granted: pastes) {
-                TextTarget.requestPermission()
+                AccessibilityGuide.shared.show()
             }
             if AIExperiment.isOn {
                 SettingRow(title: L10n.t("dictation.cleanup"), subtitle: L10n.t("dictation.cleanup.hint")) {

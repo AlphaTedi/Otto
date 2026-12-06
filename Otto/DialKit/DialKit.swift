@@ -116,10 +116,24 @@ final class DialKit {
                     case "none": VoiceGrant.labGranted = [:]; VoiceGrant.labAsked = []
                     case "asked": VoiceGrant.labGranted = [.microphone: true]; VoiceGrant.labAsked = [.microphone, .accessibility]
                     case "mic": VoiceGrant.labGranted = [.microphone: true]; VoiceGrant.labAsked = [.microphone]
-                    case "done": VoiceGrant.labGranted = [.microphone: true, .accessibility: true, .inputMonitoring: true]; VoiceGrant.labAsked = Set(VoiceGrant.allCases)
+                    case "done": VoiceGrant.labGranted = [.microphone: true, .accessibility: true]; VoiceGrant.labAsked = Set(VoiceGrant.allCases)
                     default: VoiceGrant.labGranted = nil; VoiceGrant.labAsked = nil
                     }
                     FeatureTour.shared.objectWillChange.send()
+                } else if command.hasPrefix("snap-guide ") {
+                    // The Accessibility guide's card, rendered off screen:
+                    // "snap-guide <png> [done]".
+                    let parts = command.split(separator: " ")
+                    let view = NSHostingView(rootView: AccessibilityGuideCard(granted: parts.count > 2) {}
+                        .environment(\.colorScheme, .dark))
+                    view.frame = NSRect(origin: .zero, size: view.fittingSize)
+                    view.appearance = NSAppearance(named: .darkAqua)
+                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: String(parts[1])))
+                    }
+                } else if command == "close-ob" {
+                    NSApp.windows.first { $0.windowController is OnboardingWindowController }?.close()
                 } else if command == "show-ob-perms" {
                     OnboardingWindowController.labShow(at: .permissions)
                 } else if command == "show-tour-perms" {

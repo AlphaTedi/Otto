@@ -131,8 +131,10 @@ final class PushToTalkKey {
     private(set) var fnEvents = 0
     private var fnWasDown = false
 
-    /// Input Monitoring, without asking.
-    static var hasPermission: Bool { CGPreflightListenEventAccess() }
+    /// Allowed to hear the key: Accessibility (an active tap, the way Otto
+    /// asks for it now — 2026-12-06) or Input Monitoring (a listen-only tap,
+    /// how earlier versions asked). Either is enough.
+    static var hasPermission: Bool { TextTarget.hasPermission || CGPreflightListenEventAccess() }
 
     /// Asks for Input Monitoring (macOS shows its own prompt once, then the
     /// person grants it in System Settings).
@@ -144,7 +146,7 @@ final class PushToTalkKey {
         self.key = key
         guard tap == nil else { return }
         guard Self.hasPermission else {
-            VoiceTranscriber.log.info("push-to-talk: no Input Monitoring yet")
+            VoiceTranscriber.log.info("push-to-talk: neither Accessibility nor Input Monitoring yet")
             return
         }
         var mask = CGEventMask((1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)

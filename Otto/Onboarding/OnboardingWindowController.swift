@@ -361,7 +361,6 @@ class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         case (.style, "2"): model.select(.floating); return true
         // G grants the first row still waiting for a grant (v3 §4.5).
         case (.permissions, "g"): model.permissions.grantCalendar(); return true
-        case (.permissions, "l"): model.permissions.setLogin(!model.permissions.loginEnabled); return true
         case (.permissions, let key) where AIExperiment.isOn
             && VoiceGrant.allCases.contains(where: { $0.key.lowercased() == key }):
             VoiceGrant.allCases.first { $0.key.lowercased() == key }?.request(); return true

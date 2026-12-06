@@ -292,10 +292,13 @@ struct PermissionsStepContent: View {
                         ForEach(VoiceGrant.allCases) { grant in
                             VoiceGrantRow(grant: grant, isOn: permissions.voice[grant] ?? grant.isGranted,
                                           isNext: model.step == .permissions && permissions.calendar != .notDetermined
-                                              && VoiceGrant.missing.first == grant)
+                                              && VoiceGrant.missing.first == grant,
+                                          isLast: grant == VoiceGrant.allCases.last)
                         }
                     }
-                    loginRow(p)
+                    // No "Open at login" row: Otto opens at login by default
+                    // (OnboardingModel.finish) and Settings keeps the switch
+                    // (Marcello, 2026-12-06 — one ask fewer).
                 }
                 // The way past without them: quiet, not the big button.
                 if AIExperiment.isOn, !VoiceGrant.missing.isEmpty {
@@ -333,18 +336,6 @@ struct PermissionsStepContent: View {
         }
     }
 
-    private func loginRow(_ p: OBPalette) -> some View {
-        // The last row: no line under it.
-        OBPermissionRow(icon: .power, tint: p.pink,
-                        title: L10n.t("ob.perm.login"),
-                        caption: L10n.t("ob.perm.login.caption"), showsDivider: false) {
-            OBSwitch(isOn: permissions.loginEnabled) {
-                permissions.setLogin(!permissions.loginEnabled)
-            }
-            .accessibilityLabel(L10n.t("ob.perm.login") + ", L")
-            .accessibilityValue(permissions.loginEnabled ? "on" : "off")
-        }
-    }
 }
 
 struct PermissionsPanel: View {
@@ -377,17 +368,16 @@ struct PermissionsPanel: View {
                 // ON the rings, centred on their strokes (they were placed
                 // by the design's pixel offsets and floated off them).
                 // One chip per row, spread round the outer ring.
+                // One chip per row, spread round the outer ring: the
+                // calendar, and the microphone and dictation where shown.
                 PermissionChip(icon: .calendar, tint: p.amber, granted: permissions.calendar == .granted)
-                    .position(Self.onRing(radius: 150, degrees: AIExperiment.isOn ? -135 : -90))
-                PermissionChip(icon: .power, tint: p.pink, granted: permissions.loginEnabled)
-                    .position(Self.onRing(radius: 150, degrees: AIExperiment.isOn ? 135 : 155))
-                // The microphone and dictate anywhere, where their rows are shown.
+                    .position(Self.onRing(radius: 150, degrees: AIExperiment.isOn ? -150 : -90))
                 if AIExperiment.isOn {
                     PermissionChip(icon: .mic, tint: p.amber, granted: micGranted)
-                        .position(Self.onRing(radius: 150, degrees: -45))
-                    PermissionChip(icon: .bolt, tint: p.violet,
-                                   granted: PushToTalkKey.hasPermission && TextTarget.hasPermission)
-                        .position(Self.onRing(radius: 150, degrees: 45))
+                        .position(Self.onRing(radius: 150, degrees: -30))
+                    PermissionChip(icon: .keyboard, tint: p.violet,
+                                   granted: permissions.voice[.accessibility] ?? TextTarget.hasPermission)
+                        .position(Self.onRing(radius: 150, degrees: 90))
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -474,14 +464,15 @@ private struct VoiceGrantRow: View {
     let grant: VoiceGrant
     let isOn: Bool
     let isNext: Bool
+    var isLast = false
 
     var body: some View {
         withPalette { p in
             OBPermissionRow(icon: obIcon, tint: p.amber, title: grant.title, caption: grant.caption,
-                            highlighted: isNext) {
+                            highlighted: isNext, showsDivider: !isLast) {
                 if isOn {
                     OBGrantedPill().transition(.opacity)
-                } else if grant.wasAsked && (grant != .microphone || VoicePermission.isDenied) {
+                } else if grant == .microphone && VoicePermission.isDenied {
                     OBOpenSettingsPill { grant.openSettings() }.fixedSize().transition(.opacity)
                 } else {
                     OttoButton(title: L10n.t("ob.perm.grant"), key: .text(grant.key), size: .small,
@@ -497,8 +488,7 @@ private struct VoiceGrantRow: View {
     private var obIcon: OBIcon {
         switch grant {
         case .microphone: return .mic
-        case .accessibility: return .cursor
-        case .inputMonitoring: return .keyboard
+        case .accessibility: return .keyboard
         }
     }
 }

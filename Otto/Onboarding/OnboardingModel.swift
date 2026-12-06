@@ -58,6 +58,8 @@ final class OnboardingModel: ObservableObject {
     enum Keys {
         static let completed = "onboarding.completed"
         static let lastStep = "onboarding.lastStep"
+        /// Open at login was switched on once, as the default.
+        static let loginDefaultApplied = "onboarding.loginDefaultApplied"
         /// Direction B's focus choice. v3 has none; an old value is ignored.
         static let legacyFocus = "onboarding.focus"
     }
@@ -271,6 +273,13 @@ final class OnboardingModel: ObservableObject {
         // Whatever the style step showed is what opens, even if it was never
         // touched (the notch default is not written until then).
         AppState.shared.setNotchLayout(displayMode.layout)
+        // Opens at login, by default: asked no more in the onboarding
+        // (Marcello, 2026-12-06), switched off in Settings › General. Once
+        // per Mac, so a re-run never turns back on what was turned off.
+        if !defaults.bool(forKey: Keys.loginDefaultApplied) {
+            defaults.set(true, forKey: Keys.loginDefaultApplied)
+            if SMAppService.mainApp.status != .enabled { permissions.setLogin(true) }
+        }
         if let first = TodoStore.shared.firstUserCollection {
             TodoStore.shared.selectCollection(first.id)
         }
@@ -345,7 +354,7 @@ final class PermissionsModel: ObservableObject {
         let nowVoice = Dictionary(uniqueKeysWithValues: VoiceGrant.allCases.map { ($0, $0.isGranted) })
         if nowVoice != voice {
             // Just allowed: the key starts listening now, not at next launch.
-            if nowVoice[.inputMonitoring] == true, voice[.inputMonitoring] == false {
+            if nowVoice[.accessibility] == true, voice[.accessibility] == false {
                 PushToTalkDictation.shared.configure()
             }
             withAnimation(.easeInOut(duration: 0.3)) { voice = nowVoice }
