@@ -111,6 +111,20 @@ final class UpdateController: ObservableObject {
         controller.checkForUpdates(nil)
     }
 
+    /// Opening the notch looks for a new release, quietly, when the last
+    /// look is over 10 minutes old. Sparkle's own schedule is hourly at
+    /// best (its minimum), so a release published after the last check
+    /// stayed invisible for up to an hour, and Settings › About was the only
+    /// way to see it (Marcello, 2026-12-03, 1.78.0). The quiet check
+    /// downloads in the background and the banner offers it when ready.
+    func checkIfStale() {
+        guard AppBuild.updatesEnabled, controller.updater.automaticallyChecksForUpdates,
+              controller.updater.canCheckForUpdates, installNow == nil, phase == .idle else { return }
+        if let last = controller.updater.lastUpdateCheckDate, Date().timeIntervalSince(last) < 600 { return }
+        Logger(subsystem: "com.notchsnap.app", category: "updates").notice("notch opened: checking for a new release")
+        controller.updater.checkForUpdatesInBackground()
+    }
+
     /// Every phase change goes through here, on the banner's spring: the
     /// card reshapes and its rows cross-fade instead of jumping
     /// (Marcello, 2026-11-15).

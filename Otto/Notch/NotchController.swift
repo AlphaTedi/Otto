@@ -548,6 +548,8 @@ class NotchController: ObservableObject {
             state = .expanded
         }
         AppState.shared.isNotchExpanded = true
+        // A release published since the last look shows up while it is open.
+        UpdateController.shared.checkIfStale()
 
         // Start auto-collapse timer
         startAutoCollapseTimer()
