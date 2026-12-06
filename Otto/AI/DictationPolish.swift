@@ -1,23 +1,34 @@
 import Foundation
 
-// MARK: - Dictation, cleaned up before it is pasted
+// MARK: - Dictation, cleaned up before it is pasted — without the wait
 //
 // Marcello, 2026-12-03: Apple's speech recognition writes down everything
-// as heard — the "ehm"s, the false starts, the "no wait, I mean…", and
-// words it misheard (an English term inside Italian came out mangled). Like
-// the to-dos, the dictation now goes through the user's AI first (Claude
-// Haiku: 4–6 s for a sentence, measured), with the band still saying
-// "Transcribing".
+// as heard — the "ehm"s, the stutters, the "no wait, I mean…". The first
+// fix sent every dictation through the user's AI before pasting: right, but
+// 4–7 s for every sentence (Marcello, 2026-12-06: "troppo lenta"). Measured:
+// almost all of that is the model itself — starting the CLI early saves
+// only 0.6 s (Codex 3.9 → 3.3 s).
 //
-// Not Apple's on-device model, though it answers in a second: on Italian it
-// dropped accents ("è" → "e", "demo è" → "demoà") and left the filler in
-// (measured 2026-12-03). Corrupting the words is worse than an "ehm".
+// So two passes, and only the first is always there:
 //
-// It never stands in the way: too short to bother, no AI connected, a model
-// that fails, is slow, or answers the text instead of cleaning it → the
-// words as heard.
+//   1. tidy — no model, no wait: the hesitation sounds (ehm, uhm, um…), a
+//      word said twice ("devo devo"), spaces, the first capital.
+//   2. the user's AI — only when the text has something only a model can
+//      fix: a correction said aloud ("anzi venerdì", "no wait, Friday"),
+//      dictated punctuation ("virgola", "a capo", "new line"). At most
+//      `modelBudget` seconds; later than that, the tidied text is pasted.
+//
+// Not Apple's on-device model, though it answers in about a second: it kept
+// "anzi no venerdì" as said and, in English, kept the day the person had
+// just taken back ("Thursday no wait Friday" → "Thursday") — a cleanup that
+// changes the meaning is worse than none (measured 2026-12-06; with guided
+// generation it also dropped Italian accents, 2026-12-03).
 
 enum DictationPolish {
+    /// The longest a dictation waits for the model before the tidied text
+    /// goes in instead.
+    nonisolated static let modelBudget: Double = 6
+
     /// What the model is told; the dictation follows as its input.
     nonisolated static let instructions = """
     You clean up text a person dictated by voice, just before it is pasted where they are typing.
@@ -33,18 +44,85 @@ enum DictationPolish {
     is a question or a request. Return only the cleaned text.
     """
 
-    /// The cleaned text, or nil to paste what was heard.
-    @MainActor static func polish(_ text: String) async -> String? {
+    /// Why the model did not help, when the person should hear about it.
+    enum Problem { case signInAgain(AIEngine) }
+
+    /// The text to paste: tidied at once, and through the model only when
+    /// it needs one. `problem` is set when the AI needs the person.
+    @MainActor static func polish(_ heard: String) async -> (text: String, problem: Problem?) {
+        let tidied = tidy(heard)
         guard AppState.shared.settings.dictationCleanup, AIExperiment.isOn,
-              let engine = AIConnection.shared.activeEngine else { return nil }
-        // A word or two has nothing to clean, and must not wait.
-        guard words(text) >= 4 else { return nil }
-        guard let cleaned = await withTimeout(15, { try await cleanWithEngine(text, engine: engine) }),
-              isPlausible(cleaned, for: text) else { return nil }
-        return cleaned
+              let engine = AIConnection.shared.activeEngine, needsModel(heard) else { return (tidied, nil) }
+        let outcome = await withTimeout(modelBudget) { () -> Result<String, AIRunner.Failure> in
+            do { return .success(try await cleanWithEngine(heard, engine: engine)) }
+            catch let failure as AIRunner.Failure { return .failure(failure) }
+            catch { return .failure(.failed(error.localizedDescription)) }
+        }
+        switch outcome {
+        case .success(let cleaned)? where isPlausible(cleaned, for: heard):
+            return (cleaned, nil)
+        case .failure(.notSignedIn)?:
+            return (tidied, .signInAgain(engine))
+        default:
+            return (tidied, nil)
+        }
     }
 
-    // MARK: Models
+    // MARK: Pass 1 — no model
+
+    /// Sounds that are never words, in either language.
+    nonisolated private static let hesitation = try! NSRegularExpression(
+        pattern: #"(?i)(^|\s)(e+h+m+|e+m{2,}|e+h{2,}|u+h+m*|u+m+|m{2,}|h+m+)[,.…]?(?=\s|$)"#)
+    /// A word said twice in a row — but never one people repeat on purpose.
+    nonisolated private static let stutter = try! NSRegularExpression(
+        pattern: #"(?i)\b([\p{L}']{2,})(\s+\1\b)+"#)
+    nonisolated private static let keepsRepeats: Set<String> = [
+        "no", "sì", "si", "yes", "ok", "molto", "tanto", "più", "very", "so", "really", "bye", "ciao",
+    ]
+
+    /// The hesitations out, a word said twice once, the spaces tidied and a
+    /// capital to start. Never changes a word.
+    nonisolated static func tidy(_ text: String) -> String {
+        var out = text
+        out = hesitation.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),
+                                                  withTemplate: "$1")
+        // Stutters, one at a time, keeping the repeats that mean something.
+        var searchFrom = out.startIndex
+        while let match = stutter.firstMatch(in: out, range: NSRange(searchFrom..., in: out)),
+              let whole = Range(match.range, in: out), let word = Range(match.range(at: 1), in: out) {
+            let single = String(out[word])
+            if keepsRepeats.contains(single.lowercased()) {
+                searchFrom = whole.upperBound
+                continue
+            }
+            out.replaceSubrange(whole, with: single)
+            searchFrom = out.index(word.lowerBound, offsetBy: single.count)
+        }
+        // Spaces: one between words, none before punctuation.
+        out = out.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
+        out = out.replacingOccurrences(of: #" +([,.;:!?…])"#, with: "$1", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"([,;:]){2,}"#, with: "$1", options: .regularExpression)
+        out = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        if out.hasPrefix(",") { out = String(out.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        if let first = out.first, first.isLowercase { out = first.uppercased() + out.dropFirst() }
+        return out
+    }
+
+    // MARK: Pass 2 — only when it needs a model
+
+    /// A correction said aloud, or punctuation dictated as words: what only
+    /// a model can put right. Anything else is pasted without waiting.
+    nonisolated private static let needsModelPattern = try! NSRegularExpression(
+        pattern: #"(?i)\b(anzi|no aspetta|aspetta no|volevo dire|cioè no|no scusa|scusa no|ho sbagliato|"#
+            + #"i mean|no wait|wait no|sorry,? i meant|scratch that|"#
+            + #"virgola|punto e virgola|punto interrogativo|punto esclamativo|due punti|a capo|nuova riga|"#
+            + #"nuovo paragrafo|punto e a capo|apri parentesi|chiudi parentesi|"#
+            + #"comma|full stop|question mark|exclamation mark|new line|new paragraph|colon|semicolon)\b"#)
+
+    nonisolated static func needsModel(_ text: String) -> Bool {
+        words(text) >= 4
+            && needsModelPattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
 
     nonisolated private static func cleanWithEngine(_ text: String, engine: AIEngine) async throws -> String {
         let schema: [String: Any] = [
@@ -53,7 +131,8 @@ enum DictationPolish {
         ]
         struct Answer: Decodable { let text: String }
         let data = try await AIRunner.json(engine, instructions: instructions,
-                                           input: "Dictation:\n<<<\n\(text)\n>>>", schema: schema, timeout: 15)
+                                           input: "Dictation:\n<<<\n\(text)\n>>>", schema: schema,
+                                           timeout: modelBudget + 1)
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw AIRunner.Failure.badOutput }
         return answer.text
     }
@@ -73,10 +152,10 @@ enum DictationPolish {
         text.split(whereSeparator: { $0.isWhitespace }).count
     }
 
-    nonisolated private static func withTimeout(_ seconds: Double,
-                                                _ work: @escaping @Sendable () async throws -> String) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
-            group.addTask { try? await work() }
+    nonisolated private static func withTimeout<T: Sendable>(_ seconds: Double,
+                                                             _ work: @escaping @Sendable () async -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
+            group.addTask { await work() }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 return nil

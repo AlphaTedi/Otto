@@ -1,6 +1,9 @@
 #if DEBUG || OTTO_LAB
 import AppKit
 import SwiftUI
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 // MARK: - Dial kit: every AI-powers screen on demand (EXPERIMENT ONLY)
 //
@@ -106,6 +109,79 @@ final class DialKit {
                     try? line.write(toFile: "/tmp/otto-ptt.txt", atomically: true, encoding: .utf8)
                     try? PushToTalkKey.shared.trace.joined(separator: "\n")
                         .write(toFile: "/tmp/otto-ptt-log.txt", atomically: true, encoding: .utf8)
+                } else if command.hasPrefix("grants ") {
+                    // A pretend Mac for the permission screens:
+                    // "grants none|asked|mic|done|real".
+                    switch command.dropFirst("grants ".count) {
+                    case "none": VoiceGrant.labGranted = [:]; VoiceGrant.labAsked = []
+                    case "asked": VoiceGrant.labGranted = [.microphone: true]; VoiceGrant.labAsked = [.microphone, .accessibility]
+                    case "mic": VoiceGrant.labGranted = [.microphone: true]; VoiceGrant.labAsked = [.microphone]
+                    case "done": VoiceGrant.labGranted = [.microphone: true, .accessibility: true, .inputMonitoring: true]; VoiceGrant.labAsked = Set(VoiceGrant.allCases)
+                    default: VoiceGrant.labGranted = nil; VoiceGrant.labAsked = nil
+                    }
+                    FeatureTour.shared.objectWillChange.send()
+                } else if command == "show-ob-perms" {
+                    OnboardingWindowController.labShow(at: .permissions)
+                } else if command == "show-tour-perms" {
+                    FeatureTour.shared.labShowPermissions()
+                } else if command == "relaunch-test" {
+                    // The update fallback's quit-and-reopen, on Otto Lab itself.
+                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+                    UpdateController.spawnRelauncher(app: Bundle.main.bundleURL, build: build)
+                    NSApp.terminate(nil)
+                } else if command.hasPrefix("ondevice ") {
+                    // Apple's on-device model on a dictation, plain text, timed.
+                    let text = String(command.dropFirst("ondevice ".count))
+                    Task.detached {
+                        var line = "unavailable"
+                        #if canImport(FoundationModels)
+                        if #available(macOS 26.0, *) {
+                            let start = Date()
+                            let session = LanguageModelSession(instructions: DictationPolish.instructions)
+                            do {
+                                let r = try await session.respond(to: "Dictation:\n<<<\n\(text)\n>>>")
+                                line = String(format: "%.2fs: ", Date().timeIntervalSince(start)) + r.content
+                            } catch { line = "error: \(error)" }
+                        }
+                        #endif
+                        let out = line.replacingOccurrences(of: "\n", with: " ⏎ ") + "\n"
+                        if let h = FileHandle(forWritingAtPath: "/tmp/otto-ondevice.txt") { h.seekToEndOfFile(); h.write(Data(out.utf8)); try? h.close() }
+                        else { try? out.write(toFile: "/tmp/otto-ondevice.txt", atomically: true, encoding: .utf8) }
+                    }
+                } else if command.hasPrefix("polish-bench") {
+                    // Claude Code variants for the dictation cleanup, timed;
+                    // /tmp/otto-polish-bench.txt.
+                    Task.detached {
+                        guard let path = EngineLocator.locate(.claude) else { return }
+                        let text = "allora ehm devo devo chiamare il dentista domani anzi no venerdì e poi cioè mandare le slide a Marco virgola e controllare il pull request su git hub"
+                        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("otto-bench", isDirectory: true)
+                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        let common = ["-p", "--model", "haiku", "--tools", "", "--strict-mcp-config",
+                                      "--disable-slash-commands", "--no-session-persistence"]
+                        let schema = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\"],\"properties\":{\"text\":{\"type\":\"string\"}}}"
+                        let sys = DictationPolish.instructions
+                        let variants: [(String, [String])] = [
+                            ("A now: append+schema", common + ["--output-format", "json", "--append-system-prompt", sys, "--json-schema", schema]),
+                            ("B system, no schema", common + ["--output-format", "json", "--system-prompt", sys]),
+                            ("C B + no settings", common + ["--output-format", "json", "--system-prompt", sys, "--setting-sources", ""]),
+                            ("D C + text out", common + ["--output-format", "text", "--system-prompt", sys, "--setting-sources", ""]),
+                        ]
+                        var lines: [String] = []
+                        for round in 1...2 {
+                            for (label, args) in variants {
+                                let start = Date()
+                                let r = await ProcessRunner.run(path, args, stdin: "Dictation:\n<<<\n\(text)\n>>>", directory: folder, timeout: 40)
+                                let took = String(format: "%.2f", Date().timeIntervalSince(start))
+                                let out: String = {
+                                    guard let d = r.stdout.data(using: .utf8),
+                                          let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return String(r.stdout.prefix(160)) + " ERR " + String(r.stderr.prefix(200)) }
+                                    return "api=\(j["duration_api_ms"] ?? "-") result=\(String(describing: j["result"] ?? j["structured_output"] ?? "-").prefix(140))"
+                                }().replacingOccurrences(of: "\n", with: " ")
+                                lines.append("r\(round) \(label): \(took)s status=\(r.status) | \(out)")
+                            }
+                        }
+                        try? lines.joined(separator: "\n").write(toFile: "/tmp/otto-polish-bench.txt", atomically: true, encoding: .utf8)
+                    }
                 } else if command.hasPrefix("polish ") {
                     // The dictation cleanup on a sentence; result and time in
                     // /tmp/otto-polish.txt.
@@ -113,7 +189,7 @@ final class DialKit {
                     Task { @MainActor in
                         let start = Date()
                         let out = await DictationPolish.polish(text)
-                        let line = "\(String(format: "%.2f", Date().timeIntervalSince(start)))s: \(out ?? "(kept as heard)")\n"
+                        let line = "\(String(format: "%.2f", Date().timeIntervalSince(start)))s model=\(DictationPolish.needsModel(text)): \(out.text)\n"
                         if let handle = FileHandle(forWritingAtPath: "/tmp/otto-polish.txt") {
                             handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
                         } else { try? line.write(toFile: "/tmp/otto-polish.txt", atomically: true, encoding: .utf8) }

@@ -429,7 +429,7 @@ private struct FeatureTourView: View {
             Color.clear.frame(height: max(0, NotchContainerMetrics.notchZone - controller.notchSize.height - 4))
             DSFeatureCarousel(steps: tour.steps, index: tour.index,
                               skipTitle: L10n.t("tour.skip"), backTitle: L10n.t("tour.back"),
-                              nextTitle: L10n.t("tour.next"), finishTitle: tour.finishTitle,
+                              nextTitle: tour.nextTitle, finishTitle: tour.finishTitle,
                               onBack: { tour.back() }, onNext: { tour.next() }, onSkip: { tour.close() })
                 .padding(.horizontal, NotchContainerMetrics.barInFrame)
                 .padding(.bottom, NotchContainerMetrics.barInset - NotchContainerMetrics.frameFootGap)

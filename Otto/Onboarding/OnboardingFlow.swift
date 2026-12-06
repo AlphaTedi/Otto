@@ -115,7 +115,7 @@ struct OnboardingFlowView: View {
         HStack {
             OBBackButton { model.back() }
             Spacer()
-            OttoButton(title: model.step.primaryTitle,
+            OttoButton(title: model.primaryTitle,
                        isEnabled: model.canAdvance,
                        shortcutDescription: "Return",
                        action: primary)

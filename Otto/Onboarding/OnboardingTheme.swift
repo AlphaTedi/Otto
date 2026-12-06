@@ -228,7 +228,7 @@ struct OBGlowBackground: View {
 // MARK: Icons — the handoff's 24-pt stroke glyphs
 
 enum OBIcon {
-    case calendar, bolt, power, check, circle, mic
+    case calendar, bolt, power, check, circle, mic, cursor, keyboard
 
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24
@@ -272,6 +272,20 @@ enum OBIcon {
             path.addQuadCurve(to: p(19, 11), control: p(12, 22))
             path.move(to: p(12, 17.5)); path.addLine(to: p(12, 21))
             path.move(to: p(8.5, 21)); path.addLine(to: p(15.5, 21))
+        case .cursor:
+            // Accessibility: a pointer, and the text it puts words into.
+            path.move(to: p(5, 3)); path.addLine(to: p(5, 17)); path.addLine(to: p(9, 13.5))
+            path.addLine(to: p(11.5, 19)); path.addLine(to: p(13.5, 18)); path.addLine(to: p(11, 12.5))
+            path.addLine(to: p(16, 12.5)); path.closeSubpath()
+            path.move(to: p(16, 17)); path.addLine(to: p(21, 17))
+            path.move(to: p(18.5, 14)); path.addLine(to: p(18.5, 21))
+        case .keyboard:
+            // Input Monitoring: a keyboard, one key held.
+            path.addRoundedRect(in: CGRect(x: rect.minX + 2 * s, y: rect.minY + 6 * s, width: 20 * s, height: 13 * s),
+                                cornerSize: CGSize(width: 2.5 * s, height: 2.5 * s))
+            for x in [6.0, 10.0, 14.0, 18.0] { path.move(to: p(CGFloat(x), 10)); path.addLine(to: p(CGFloat(x) + 0.01, 10)) }
+            for x in [6.0, 18.0] { path.move(to: p(CGFloat(x), 13.5)); path.addLine(to: p(CGFloat(x) + 0.01, 13.5)) }
+            path.move(to: p(8, 15.5)); path.addLine(to: p(16, 15.5))
         }
         return path
     }

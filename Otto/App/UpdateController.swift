@@ -77,6 +77,8 @@ final class UpdateController: ObservableObject {
     /// downloaded in the background. The banner's Update calls it, so the
     /// install never goes through Sparkle's own window.
     fileprivate var installNow: (() -> Void)?
+    /// The build being installed (CFBundleVersion), for the relaunch watch.
+    fileprivate var pendingBuild: String?
     private var observation: NSKeyValueObservation?
 
     private init() {
@@ -146,13 +148,65 @@ final class UpdateController: ObservableObject {
         }
         // Downloaded already: install and relaunch, no window.
         if let installNow {
-            self.installNow = nil
             move(to: .installing)
             installNow()
+            relaunchIfStillHere()
             return
         }
         move(to: .downloading(progress: nil))
         controller.checkForUpdates(nil)
+    }
+
+    /// Sparkle's immediate install asks Otto to quit, then installs and
+    /// opens the new version. Sometimes the quit never came: the banner sat
+    /// on "Installing — Otto will restart" until Otto was quit by hand
+    /// (log of 2026-12-04, 00:06 → 00:32; Marcello and a colleague,
+    /// 2026-12-06). Sparkle's own window would offer to retry; Otto hides
+    /// that window, so the retry is here.
+    ///
+    /// Still running 8 s after Update: a second ask, then Otto quits by
+    /// itself — Sparkle always installs on quit — and a small helper opens
+    /// Otto again once the new version is on disk (or after 2 minutes,
+    /// whatever is there), so it always comes back.
+    private func relaunchIfStillHere() {
+        let log = Logger(subsystem: "com.notchsnap.app", category: "updates")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            log.notice("still running 4 s after Update: asking Sparkle again")
+            installNow?()   // Sparkle 2.3+: the handler may be called again
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            log.notice("still running 8 s after Update: quitting so the update installs")
+            Self.spawnRelauncher(app: Bundle.main.bundleURL, build: pendingBuild)
+            NSApp.terminate(nil)
+            // A quit that is itself refused must not strand the update.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            log.notice("terminate refused: exiting")
+            exit(0)
+        }
+    }
+
+    /// Waits for this Otto to be gone and the new build to be in place, then
+    /// opens Otto. Outlives Otto (launchd adopts it); `open` never starts a
+    /// second copy if Sparkle has already relaunched it.
+    static func spawnRelauncher(app: URL, build: String?) {
+        let script = """
+        pid="$1"; app="$2"; want="$3"
+        while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+        i=0
+        while [ "$i" -lt 600 ]; do
+          have=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Contents/Info.plist" 2>/dev/null)
+          [ -n "$want" ] && [ "$have" = "$want" ] && break
+          [ -z "$want" ] && [ "$i" -ge 25 ] && break
+          sleep 0.2; i=$((i+1))
+        done
+        sleep 0.6
+        /usr/bin/open "$app"
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "otto-relaunch", String(ProcessInfo.processInfo.processIdentifier),
+                             app.path, build ?? ""]
+        try? process.run()
     }
 
     /// The banner's Dismiss: this version is not offered again in the notch;
@@ -250,6 +304,7 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
         Task { @MainActor in
             let updates = UpdateController.shared
             updates.installNow = immediateInstallHandler
+            updates.pendingBuild = item.versionString
             updates.featured = featured
             switch updates.phase {
             case .idle, .available: updates.move(to: .available(version: version))
@@ -276,7 +331,19 @@ private final class UpdateBridge: NSObject, SPUUpdaterDelegate, @MainActor SPUSt
     }
     func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { follow(.installing) }
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { set(.installing) }
+    // Every step of an install in the log: the next "it got stuck" has an
+    // answer instead of a gap (2026-12-06).
+    func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
+                 untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
+        Logger(subsystem: "com.notchsnap.app", category: "updates").notice("Sparkle: ready to relaunch")
+        return false
+    }
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        Logger(subsystem: "com.notchsnap.app", category: "updates").notice("Sparkle: relaunching")
+    }
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        Logger(subsystem: "com.notchsnap.app", category: "updates")
+            .error("Sparkle aborted: \(error.localizedDescription, privacy: .public)")
         Task { @MainActor in
             // Back to the offer, so Update can be pressed again.
             switch UpdateController.shared.phase {
